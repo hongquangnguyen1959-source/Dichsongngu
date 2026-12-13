@@ -216,7 +216,7 @@ async function startServer() {
       `If there is no intelligible human speech (only silence, breath, mic click, or background noise), output exactly: [SILENCE]`;
 
     const startedAt = Date.now();
-    const candidates = ["gemini-3.5-flash-lite", "gemini-3.5-transcribe"];
+    const candidates = ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.5-transcribe"];
     const now = Date.now();
     const available = candidates.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
 
@@ -283,9 +283,15 @@ async function startServer() {
     });
   });
 
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ws: { server: httpServer },
+        hmr: process.env.DISABLE_HMR === "true" ? false : { server: httpServer }
+      },
       appType: "spa"
     });
     app.use(vite.middlewares);
@@ -297,10 +303,22 @@ async function startServer() {
     });
   }
 
-  const httpServer = http.createServer(app);
-
   // Real-time Live Audio Transcription WebSocket (1 persistent session for entire conversation!)
-  const wss = new WebSocketServer({ server: httpServer, path: "/api/live-transcribe" });
+  // Use noServer + explicit path check so other WebSocket paths are never forcefully aborted.
+  const wss = new WebSocketServer({ noServer: true });
+
+  httpServer.on("upgrade", (req, socket, head) => {
+    try {
+      const parsed = new URL(req.url || "/", "http://localhost");
+      if (parsed.pathname === "/api/live-transcribe") {
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          wss.emit("connection", ws, req);
+        });
+      }
+    } catch {
+      socket.destroy();
+    }
+  });
 
   wss.on("connection", async (clientWs, req) => {
     if (!liveAi) {

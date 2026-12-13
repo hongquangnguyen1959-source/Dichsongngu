@@ -1,8 +1,13 @@
 import type { IncomingMessage, ServerResponse } from "http";
 
-interface VercelRes extends ServerResponse {
-  status?: (code: number) => VercelRes;
-  json?: (body: unknown) => void;
+function resolveGeminiApiKey(): string {
+  const raw =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    "";
+  const cleaned = raw.trim().replace(/^["']+|["']+$/g, "");
+  return cleaned && cleaned !== "MY_GEMINI_API_KEY" ? cleaned : "";
 }
 
 function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {
@@ -13,8 +18,7 @@ function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {
 }
 
 export default function handler(_req: IncomingMessage, res: ServerResponse) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  const aiReady = Boolean(apiKey && apiKey !== "MY_GEMINI_API_KEY");
+  const aiReady = Boolean(resolveGeminiApiKey());
   sendJson(res, 200, {
     ok: true,
     aiReady,

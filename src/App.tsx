@@ -196,7 +196,7 @@ function smartJoinChunk(existing: string, incomingRaw: string): string {
 
 export default function App() {
   const initialLangs = getInitialLangs();
-  const savedEngine = safeGetStorage("hc_rec_engine_v3");
+  const savedEngine = safeGetStorage("hc_rec_engine_v4");
   const savedVadSpeed = safeGetStorage("hc_vad_speed");
   const savedZh = safeGetStorage("hc_zh_script");
 
@@ -791,8 +791,10 @@ export default function App() {
               stopVadAudioCapture();
               stateRef.current.recEngine = "browser";
               setRecEngine("browser");
-              safeSetStorage("hc_rec_engine_v3", "browser");
-              showToast("Đã tự chuyển sang Google Chuẩn để nhận diện nhanh");
+              showToast(
+                outcome.errorMsg ||
+                  "Tạm chuyển sang Google Chuẩn (1 ngôn ngữ) — kiểm tra GEMINI_API_KEY để bật Song ngữ"
+              );
               startCloudSpeechRecognizerRef.current();
             } else {
               showToast(outcome.errorMsg || "Chưa sẵn sàng AI nhận diện giọng nói");
@@ -1155,7 +1157,7 @@ export default function App() {
 
       manualFlushRef.current = commitLiveBuffer;
 
-      const fallbackFromLive = (reasonIsQuota: boolean) => {
+      const fallbackFromLive = (reasonIsQuota: boolean, customToast?: string) => {
         if (fellBack || activeSessionTokenRef.current !== sessionToken) return;
         fellBack = true;
         if (speakingDecayTimer) clearTimeout(speakingDecayTimer);
@@ -1168,13 +1170,14 @@ export default function App() {
           if (hasSR) {
             stateRef.current.recEngine = "browser";
             setRecEngine("browser");
-            safeSetStorage("hc_rec_engine_v3", "browser");
-            showToast("Đã tự chuyển sang Google Chuẩn để nhận diện mượt");
+            showToast(
+              customToast || "Tạm chuyển sang Google Chuẩn (1 ngôn ngữ) để nhận diện mượt"
+            );
             startCloudSpeechRecognizerRef.current();
             return;
           }
         }
-        // Fallback to HTTP VAD (/api/transcribe powered by gemini-3.5-flash-lite)
+        // Fallback to HTTP VAD (/api/transcribe) — keeps BOTH languages active (Song ngữ 2 chiều)!
         startAiVadCaptureRef.current();
       };
 
@@ -1317,12 +1320,20 @@ export default function App() {
           if (activeSessionTokenRef.current !== sessionToken || fellBack) return;
           if (!tokenRes.ok) {
             const errJson = (await tokenRes.json().catch(() => ({}))) as {
+              error?: string;
               quota?: boolean;
               fatal?: boolean;
+              missingKey?: boolean;
             };
-            fallbackFromLive(
-              Boolean(errJson.quota || errJson.fatal || tokenRes.status === 429 || tokenRes.status === 503)
-            );
+            if (errJson.missingKey) {
+              fallbackFromLive(
+                true,
+                "Chưa có GEMINI_API_KEY trên Vercel — tạm nghe 1 ngôn ngữ. Thêm GEMINI_API_KEY rồi Redeploy để bật Song ngữ 2 chiều."
+              );
+              return;
+            }
+            // For invalid key only, fall back to browser SR; for v1alpha/model errors, stay in 2-language Song ngữ AI via /api/transcribe!
+            fallbackFromLive(Boolean(errJson.fatal), errJson.error);
             return;
           }
 
@@ -2542,7 +2553,11 @@ export default function App() {
                     aria-hidden="true"
                   />
                   <span>Ngôn ngữ nhập</span>
-                  <span className="split-pane-lang-pill">{LANGS[activeSrcLang].shortName}</span>
+                  <span className="split-pane-lang-pill">
+                    {isDual
+                      ? `${LANGS[langB].shortName} ⇄ ${LANGS[langA].shortName}`
+                      : LANGS[activeSrcLang].shortName}
+                  </span>
                 </div>
                 <div className="split-pane-actions">
                   {(isUserSpeaking || Boolean(interimDraft)) && !isPaused && manualFlushRef.current && (
@@ -2601,7 +2616,9 @@ export default function App() {
               <span className="split-divider-badge">
                 {inFlightCount > 0
                   ? "Đang nhận diện..."
-                  : `${LANGS[activeSrcLang].code} ↓ ${LANGS[activeTgtLang].code}`}
+                  : isDual && utterances.length === 0 && !interimDraft
+                    ? `${LANGS[langB].code} ⇄ ${LANGS[langA].code}`
+                    : `${LANGS[activeSrcLang].code} ↓ ${LANGS[activeTgtLang].code}`}
               </span>
             </div>
 
@@ -2613,7 +2630,11 @@ export default function App() {
               <div className="split-pane-header">
                 <div className="split-pane-title is-target">
                   <span>Bản dịch</span>
-                  <span className="split-pane-lang-pill">{LANGS[activeTgtLang].shortName}</span>
+                  <span className="split-pane-lang-pill">
+                    {isDual && utterances.length === 0 && !interimDraft
+                      ? "Tự động 2 chiều"
+                      : LANGS[activeTgtLang].shortName}
+                  </span>
                 </div>
                 <div className="split-pane-actions">
                   <button
@@ -2990,7 +3011,7 @@ export default function App() {
                       onClick={() => {
                         setRecEngine("hybrid");
                         setListenSide("BOTH");
-                        safeSetStorage("hc_rec_engine_v3", "hybrid");
+                        safeSetStorage("hc_rec_engine_v4", "hybrid");
                         if (micShouldRun && !isPaused) {
                           startMicrophone({ recEngine: "hybrid", listenSide: "BOTH" });
                         }
@@ -3006,7 +3027,7 @@ export default function App() {
                       onClick={() => {
                         setRecEngine("browser");
                         setCloudActiveSide(computePreferredCloudSide(listenSide, langA, langB));
-                        safeSetStorage("hc_rec_engine_v3", "browser");
+                        safeSetStorage("hc_rec_engine_v4", "browser");
                         if (micShouldRun && !isPaused) {
                           startMicrophone({ recEngine: "browser" });
                         }

@@ -5,11 +5,6 @@ interface VercelReq extends IncomingMessage {
   body?: unknown;
 }
 
-interface VercelRes extends ServerResponse {
-  status?: (code: number) => VercelRes;
-  json?: (body: unknown) => void;
-}
-
 const LANG_LABEL_MAP: Record<string, string> = {
   vi: "Vietnamese (Tiếng Việt)",
   en: "English",
@@ -23,10 +18,19 @@ const LANG_LABEL_MAP: Record<string, string> = {
 const SILENCE_NOISE_RE =
   /^(\[?silence\]?|\[?no speech\]?|\[?noise\]?|\[?music\]?|\[?applause\]?|\[?inaudible\]?|\(silence\)|\(music\)|\(nhạc\)|\(音楽\)|♪+|\d{1,2}:\d{2}(?::\d{2})?|[\s.,!?…\-_~'"()[\]【】「」・。、！？]+)$/i;
 
-const apiKey = process.env.GEMINI_API_KEY;
-const hasValidKey = Boolean(apiKey && apiKey !== "MY_GEMINI_API_KEY");
+function resolveGeminiApiKey(): string {
+  const raw =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    "";
+  const cleaned = raw.trim().replace(/^["']+|["']+$/g, "");
+  return cleaned && cleaned !== "MY_GEMINI_API_KEY" ? cleaned : "";
+}
 
-const ai = hasValidKey
+const apiKey = resolveGeminiApiKey();
+
+const ai = apiKey
   ? new GoogleGenAI({
       apiKey,
       httpOptions: {
@@ -88,7 +92,7 @@ async function readJsonBody(req: VercelReq): Promise<Record<string, unknown>> {
   });
 }
 
-export default async function handler(req: VercelReq, res: VercelRes) {
+export default async function handler(req: VercelReq, res: ServerResponse) {
   if (req.method !== "POST") {
     sendJson(res, 405, { error: "Method Not Allowed" });
     return;
@@ -96,7 +100,8 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
   if (!ai) {
     sendJson(res, 503, {
-      error: "Chưa cấu hình GEMINI_API_KEY trên Vercel Environment Variables."
+      error: "Chưa cấu hình GEMINI_API_KEY trên Vercel Environment Variables.",
+      missingKey: true
     });
     return;
   }
@@ -128,7 +133,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     `If there is no intelligible human speech (only silence, breath, mic click, or background noise), output exactly: [SILENCE]`;
 
   const startedAt = Date.now();
-  const candidates = ["gemini-3.5-flash-lite", "gemini-3.5-transcribe"];
+  const candidates = ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.5-transcribe"];
   const now = Date.now();
   const available = candidates.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
 
@@ -186,9 +191,9 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   const isAuth = /API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg);
   sendJson(res, isAuth ? 503 : isQuota ? 429 : 502, {
     error: isQuota
-      ? "Đã đạt giới hạn tốc độ AI miễn phí — tự chuyển sang nhận diện Google Chuẩn."
+      ? "Đã đạt giới hạn tốc độ AI miễn phí — tạm dùng nhận diện Google Chuẩn."
       : isAuth
-        ? "Chưa sẵn sàng khóa API nhận diện giọng nói."
+        ? "GEMINI_API_KEY không hợp lệ hoặc chưa có quyền."
         : "Không thể nhận diện âm thanh lúc này."
   });
 }

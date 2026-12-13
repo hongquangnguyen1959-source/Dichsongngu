@@ -5,15 +5,19 @@ interface VercelReq extends IncomingMessage {
   body?: unknown;
 }
 
-interface VercelRes extends ServerResponse {
-  status?: (code: number) => VercelRes;
-  json?: (body: unknown) => void;
+function resolveGeminiApiKey(): string {
+  const raw =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    "";
+  const cleaned = raw.trim().replace(/^["']+|["']+$/g, "");
+  return cleaned && cleaned !== "MY_GEMINI_API_KEY" ? cleaned : "";
 }
 
-const apiKey = process.env.GEMINI_API_KEY;
-const hasValidKey = Boolean(apiKey && apiKey !== "MY_GEMINI_API_KEY");
+const apiKey = resolveGeminiApiKey();
 
-const tokenAi = hasValidKey
+const tokenAi = apiKey
   ? new GoogleGenAI({
       apiKey,
       apiVersion: "v1alpha",
@@ -58,7 +62,7 @@ async function readJsonBody(req: VercelReq): Promise<Record<string, unknown>> {
   });
 }
 
-export default async function handler(req: VercelReq, res: VercelRes) {
+export default async function handler(req: VercelReq, res: ServerResponse) {
   if (req.method !== "POST") {
     sendJson(res, 405, { error: "Method Not Allowed" });
     return;
@@ -66,7 +70,8 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
   if (!tokenAi) {
     sendJson(res, 503, {
-      error: "Chưa cấu hình GEMINI_API_KEY trên Vercel Environment Variables."
+      error: "Chưa cấu hình GEMINI_API_KEY trên Vercel Environment Variables.",
+      missingKey: true
     });
     return;
   }
@@ -113,15 +118,17 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const isQuota = /RESOURCE_EXHAUSTED|429|quota/i.test(msg);
-    const isAuth = /API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg);
-    sendJson(res, isAuth ? 503 : isQuota ? 429 : 502, {
+    const isInvalidKey = /API_KEY_INVALID|401/i.test(msg);
+    // Note: Do NOT treat v1alpha 403/404 as fatal for the whole app — unary /api/transcribe
+    // still supports full 2-language Song ngữ AI!
+    sendJson(res, isInvalidKey ? 503 : isQuota ? 429 : 502, {
       error: isQuota
         ? "Đã đạt giới hạn tốc độ AI miễn phí."
-        : isAuth
-          ? "GEMINI_API_KEY không hợp lệ hoặc chưa có quyền."
-          : "Không thể khởi tạo phiên nhận diện trực tiếp.",
+        : isInvalidKey
+          ? "GEMINI_API_KEY không hợp lệ."
+          : "Không thể khởi tạo phiên Live trực tiếp — đang dùng nhận diện Song ngữ AI chuẩn.",
       quota: isQuota,
-      fatal: isAuth
+      fatal: isInvalidKey
     });
   }
 }
