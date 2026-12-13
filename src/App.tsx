@@ -1,0 +1,2361 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  HAN_RE,
+  HANGUL_RE,
+  KANA_RE,
+  LANGS,
+  LangCode,
+  VI_DIACRITIC_RE,
+  VI_WORDS_RE,
+  detectDirection,
+  encodeWav16kBase64,
+  fam,
+  fetchClients5,
+  fetchGtx,
+  formatElapsed,
+  isCorruptedTranscript,
+  isValidLangCode,
+  prepareSpeechSegment,
+  resampleTo16k,
+  translatePair
+} from "./translatorEngine";
+
+interface SpeechRecognitionAlt {
+  transcript: string;
+  confidence: number;
+}
+
+interface SpeechRecognitionRes {
+  isFinal: boolean;
+  length: number;
+  [index: number]: SpeechRecognitionAlt;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: {
+    length: number;
+    [index: number]: SpeechRecognitionRes;
+  };
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error: string;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives: number;
+  onaudiostart: (() => void) | null;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+declare global {
+  interface Window {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+    webkitAudioContext?: typeof AudioContext;
+  }
+}
+
+interface UtteranceItem {
+  id: string;
+  speaker: 1 | 2;
+  time: string;
+  srcLang: LangCode;
+  tgtLang: LangCode;
+  original: string;
+  translated: string;
+  pinyin: string;
+  txMs?: number;
+}
+
+interface InterimDraft {
+  speaker: 1 | 2;
+  srcLang: LangCode;
+  tgtLang: LangCode;
+  original: string;
+  translated: string;
+}
+
+const QUICK_PAIRS: Array<{ a: LangCode; b: LangCode; label: string; code: string }> = [
+  { a: "vi", b: "zh-Hans", label: "🇻🇳 Tiếng Việt ⇄ 🇨🇳 Tiếng Trung (Giản thể)", code: "VI ⇄ ZH" },
+  { a: "vi", b: "ja", label: "🇻🇳 Tiếng Việt ⇄ 🇯🇵 Tiếng Nhật", code: "VI ⇄ JA" },
+  { a: "vi", b: "ko", label: "🇻🇳 Tiếng Việt ⇄ 🇰🇷 Tiếng Hàn", code: "VI ⇄ KO" },
+  { a: "vi", b: "en", label: "🇻🇳 Tiếng Việt ⇄ 🇬🇧 Tiếng Anh", code: "VI ⇄ EN" },
+  { a: "en", b: "zh-Hans", label: "🇬🇧 Tiếng Anh ⇄ 🇨🇳 Tiếng Trung (Giản thể)", code: "EN ⇄ ZH" },
+  { a: "en", b: "ja", label: "🇬🇧 Tiếng Anh ⇄ 🇯🇵 Tiếng Nhật", code: "EN ⇄ JA" },
+  { a: "en", b: "ko", label: "🇬🇧 Tiếng Anh ⇄ 🇰🇷 Tiếng Hàn", code: "EN ⇄ KO" }
+];
+
+function safeGetStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorage(key: string, val: string): void {
+  try {
+    localStorage.setItem(key, val);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getInitialLangs(): { langA: LangCode; langB: LangCode } {
+  const savedA = safeGetStorage("hc_lang_a");
+  const savedB = safeGetStorage("hc_lang_b");
+  let langA: LangCode = isValidLangCode(savedA) ? savedA : "zh-Hans";
+  let langB: LangCode = isValidLangCode(savedB) ? savedB : "vi";
+  if (fam(langA) === fam(langB)) {
+    langA = "zh-Hans";
+    langB = "vi";
+  }
+  return { langA, langB };
+}
+
+function computePreferredCloudSide(
+  listenSide: "BOTH" | "A" | "B",
+  langA: LangCode,
+  langB: LangCode
+): "A" | "B" {
+  if (listenSide === "B") return "B";
+  if (listenSide === "A") return "A";
+  if (fam(langB) === "vi") return "B";
+  if (fam(langA) === "vi") return "A";
+  return "B";
+}
+
+function pickBestSpeechAlternative(
+  result: SpeechRecognitionRes,
+  listenLangCode: LangCode
+): { transcript: string; confidence: number } {
+  let bestTranscript = "";
+  let bestConfidence = 0;
+  let bestScore = -1;
+  const expectedFam = fam(listenLangCode);
+
+  for (let k = 0; k < result.length; k++) {
+    const alt = result[k];
+    const txt = (alt && alt.transcript ? alt.transcript : "").trim();
+    if (!txt) continue;
+    const conf = typeof alt.confidence === "number" && alt.confidence > 0 ? alt.confidence : 0.85;
+    let bonus = 0;
+    if (expectedFam === "vi" && VI_DIACRITIC_RE.test(txt)) bonus += 0.08;
+    else if (expectedFam === "ko" && HANGUL_RE.test(txt)) bonus += 0.08;
+    else if (expectedFam === "ja" && (KANA_RE.test(txt) || HAN_RE.test(txt))) bonus += 0.08;
+    else if (expectedFam === "zh" && HAN_RE.test(txt)) bonus += 0.08;
+
+    const score = conf + bonus;
+    if (score > bestScore) {
+      bestScore = score;
+      bestTranscript = txt;
+      bestConfidence = conf;
+    }
+  }
+  return { transcript: bestTranscript, confidence: bestConfidence };
+}
+
+export default function App() {
+  const initialLangs = getInitialLangs();
+  const savedEngine = safeGetStorage("hc_rec_engine_v3");
+  const savedVadSpeed = safeGetStorage("hc_vad_speed");
+  const savedZh = safeGetStorage("hc_zh_script");
+
+  const [screen, setScreen] = useState<"home" | "stream">("home");
+  const [langA, setLangA] = useState<LangCode>(initialLangs.langA);
+  const [langB, setLangB] = useState<LangCode>(initialLangs.langB);
+  const [zhScript, setZhScript] = useState<"zh-Hans" | "zh-Hant">(
+    savedZh === "zh-Hant" ? "zh-Hant" : "zh-Hans"
+  );
+  const [listenSide, setListenSide] = useState<"BOTH" | "A" | "B">("BOTH");
+  const [cloudActiveSide, setCloudActiveSide] = useState<"A" | "B">(() =>
+    computePreferredCloudSide("BOTH", initialLangs.langA, initialLangs.langB)
+  );
+  const [recEngine, setRecEngine] = useState<"hybrid" | "browser">(
+    savedEngine === "browser" ? "browser" : "hybrid"
+  );
+  const [vadSpeed, setVadSpeed] = useState<"fast" | "natural">(
+    savedVadSpeed === "natural" ? "natural" : "fast"
+  );
+
+  const [showPinyin, setShowPinyin] = useState<boolean>(safeGetStorage("hc_pinyin") !== "false");
+  const [autoSpeak, setAutoSpeak] = useState<boolean>(false);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [showKeyboard, setShowKeyboard] = useState<boolean>(true);
+  const [largeFont, setLargeFont] = useState<boolean>(safeGetStorage("hc_font") === "large");
+  const [theme, setTheme] = useState<"light" | "dark">(
+    safeGetStorage("hc_theme") === "dark" ? "dark" : "light"
+  );
+  const [micShouldRun, setMicShouldRun] = useState<boolean>(false);
+  const [isUserSpeaking, setIsUserSpeaking] = useState<boolean>(false);
+  const [inFlightCount, setInFlightCount] = useState<number>(0);
+  const [liveListeningLabel, setLiveListeningLabel] = useState<string | null>(null);
+
+  const [utterances, setUtterances] = useState<UtteranceItem[]>([]);
+  const [interimDraft, setInterimDraft] = useState<InterimDraft | null>(null);
+  const [quickInputValue, setQuickInputValue] = useState<string>("");
+
+  const [menuOpen, setMenuOpen] = useState<boolean>(false);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [toastMsg, setToastMsg] = useState<string>("");
+  const [toastShown, setToastShown] = useState<boolean>(false);
+
+  const stateRef = useRef({
+    screen,
+    langA,
+    langB,
+    listenSide,
+    cloudActiveSide,
+    recEngine,
+    vadSpeed,
+    showPinyin,
+    autoSpeak,
+    isPaused,
+    micShouldRun
+  });
+  stateRef.current = {
+    screen,
+    langA,
+    langB,
+    listenSide,
+    cloudActiveSide,
+    recEngine,
+    vadSpeed,
+    showPinyin,
+    autoSpeak,
+    isPaused,
+    micShouldRun
+  };
+
+  const streamStageRef = useRef<HTMLElement | null>(null);
+  const quickInputRef = useRef<HTMLInputElement | null>(null);
+  const sessionStartedAtRef = useRef<number>(0);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const utteranceTxSeqRef = useRef<Map<string, number>>(new Map());
+  const utteranceStoreRef = useRef<Map<string, UtteranceItem>>(new Map());
+
+  const interimAbortRef = useRef<AbortController | null>(null);
+  const lastInterimTextRef = useRef<string>("");
+  const lastInterimTransAtRef = useRef<number>(0);
+
+  const quickPrewarmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const quickPrewarmAbortRef = useRef<AbortController | null>(null);
+
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const srRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const sourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
+  const muteGainNodeRef = useRef<GainNode | null>(null);
+  const manualFlushRef = useRef<(() => void) | null>(null);
+  const ttsMuteUntilRef = useRef<number>(0);
+  const activeSessionTokenRef = useRef<number>(0);
+  const transcribeChainRef = useRef<Promise<void>>(Promise.resolve());
+  const aiErrorCountRef = useRef<number>(0);
+
+  const startCloudSpeechRecognizerRef = useRef<() => boolean>(() => false);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    if (screen === "stream" && streamStageRef.current) {
+      streamStageRef.current.scrollTop = streamStageRef.current.scrollHeight;
+    }
+  }, [utterances, interimDraft, isUserSpeaking, inFlightCount, screen]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setToastShown(true);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastShown(false), 2400);
+  }, []);
+
+  const ensureSessionStarted = useCallback(() => {
+    if (!sessionStartedAtRef.current) {
+      sessionStartedAtRef.current = Date.now();
+    }
+  }, []);
+
+  const speakText = useCallback(
+    (text: string, langCode: LangCode) => {
+      if (!text || !text.trim()) return;
+      if (!("speechSynthesis" in window)) {
+        showToast("Trình duyệt không hỗ trợ phát âm");
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const bcp = LANGS[langCode]?.speech || "vi-VN";
+      u.lang = bcp;
+      u.rate = LANGS[langCode]?.hasRoman ? 0.94 : 1.0;
+      const voices = window.speechSynthesis.getVoices();
+      const matched =
+        voices.find((v) => v.lang.toLowerCase().startsWith(bcp.toLowerCase())) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(bcp.split("-")[0]));
+      if (matched) u.voice = matched;
+      ttsMuteUntilRef.current = performance.now() + 900;
+      u.onend = () => {
+        ttsMuteUntilRef.current = performance.now() + 550;
+      };
+      u.onerror = () => {
+        ttsMuteUntilRef.current = performance.now() + 350;
+      };
+      window.speechSynthesis.speak(u);
+    },
+    [showToast]
+  );
+
+  const copyText = useCallback(
+    async (text: string) => {
+      if (!text || !text.trim()) {
+        showToast("Chưa có nội dung để sao chép");
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const t = document.createElement("textarea");
+        t.value = text;
+        document.body.appendChild(t);
+        t.select();
+        document.execCommand("copy");
+        t.remove();
+      }
+      showToast("Đã sao chép");
+    },
+    [showToast]
+  );
+
+  const clearInterimCard = useCallback(() => {
+    if (interimAbortRef.current) {
+      interimAbortRef.current.abort();
+      interimAbortRef.current = null;
+    }
+    lastInterimTextRef.current = "";
+    setInterimDraft(null);
+  }, []);
+
+  const updateInterimDraft = useCallback(
+    async (rawText: string, audioLangHint?: string | null) => {
+      const text = rawText.trim();
+      if (!text) return;
+      ensureSessionStarted();
+
+      const cur = stateRef.current;
+      const dir = detectDirection(text, cur.langB, cur.langA, audioLangHint);
+
+      setInterimDraft((prev) => ({
+        speaker: dir.speaker,
+        srcLang: dir.src,
+        tgtLang: dir.tgt,
+        original: text,
+        translated: prev ? prev.translated : "Đang dịch trực tiếp..."
+      }));
+
+      const now = performance.now();
+      if (text === lastInterimTextRef.current && now - lastInterimTransAtRef.current < 280) return;
+      if (now - lastInterimTransAtRef.current < 260) return;
+
+      lastInterimTransAtRef.current = now;
+      lastInterimTextRef.current = text;
+      if (interimAbortRef.current) interimAbortRef.current.abort();
+      const ctrl = new AbortController();
+      interimAbortRef.current = ctrl;
+
+      try {
+        const res = await translatePair(text, dir.src, dir.tgt, {
+          signal: ctrl.signal,
+          showPinyin: cur.showPinyin,
+          onFastText: (fastText) => {
+            if (!ctrl.signal.aborted) {
+              setInterimDraft((prev) => (prev ? { ...prev, translated: fastText } : prev));
+            }
+          }
+        });
+        if (!ctrl.signal.aborted && res.text) {
+          setInterimDraft((prev) => (prev ? { ...prev, translated: res.text } : prev));
+        }
+      } catch {
+        // Ignore aborted interim translations
+      }
+    },
+    [ensureSessionStarted]
+  );
+
+  const runTranslationForUtterance = useCallback(
+    async (item: UtteranceItem): Promise<UtteranceItem> => {
+      const prevSeq = utteranceTxSeqRef.current.get(item.id) || 0;
+      const seq = prevSeq + 1;
+      utteranceTxSeqRef.current.set(item.id, seq);
+
+      const txStart = performance.now();
+      try {
+        const res = await translatePair(item.original, item.srcLang, item.tgtLang, {
+          showPinyin: stateRef.current.showPinyin,
+          onFastText: (fastText) => {
+            if (utteranceTxSeqRef.current.get(item.id) === seq) {
+              setUtterances((list) =>
+                list.map((u) => (u.id === item.id ? { ...u, translated: fastText } : u))
+              );
+            }
+          }
+        });
+        if (utteranceTxSeqRef.current.get(item.id) !== seq) return item;
+
+        const txMs = Math.round(performance.now() - txStart);
+        const updated: UtteranceItem = {
+          ...item,
+          translated: res.text || item.original,
+          pinyin: res.pinyin || "",
+          txMs: txMs > 0 ? txMs : undefined
+        };
+        utteranceStoreRef.current.set(item.id, updated);
+        setUtterances((list) => list.map((u) => (u.id === item.id ? updated : u)));
+
+        if (stateRef.current.autoSpeak && updated.translated) {
+          speakText(updated.translated, updated.tgtLang);
+        }
+        return updated;
+      } catch {
+        if (utteranceTxSeqRef.current.get(item.id) === seq) {
+          const failed: UtteranceItem = {
+            ...item,
+            translated: "Không thể dịch câu này."
+          };
+          utteranceStoreRef.current.set(item.id, failed);
+          setUtterances((list) => list.map((u) => (u.id === item.id ? failed : u)));
+          return failed;
+        }
+        return item;
+      }
+    },
+    [speakText]
+  );
+
+  const addUtterance = useCallback(
+    async (
+      rawText: string,
+      customElapsedStr?: string | null,
+      metaOpts?: {
+        audioLangHint?: string | null;
+        overrideLangA?: LangCode;
+        overrideLangB?: LangCode;
+      }
+    ): Promise<UtteranceItem | null> => {
+      const text = rawText.trim();
+      if (!text || isCorruptedTranscript(text)) return null;
+      ensureSessionStarted();
+      clearInterimCard();
+
+      const cur = stateRef.current;
+      const effLangA = metaOpts?.overrideLangA || cur.langA;
+      const effLangB = metaOpts?.overrideLangB || cur.langB;
+      const dir = detectDirection(text, effLangB, effLangA, metaOpts?.audioLangHint);
+      const timeLabel = customElapsedStr || formatElapsed(Date.now() - sessionStartedAtRef.current);
+
+      const item: UtteranceItem = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        speaker: dir.speaker,
+        time: timeLabel,
+        srcLang: dir.src,
+        tgtLang: dir.tgt,
+        original: text,
+        translated: "Đang dịch...",
+        pinyin: ""
+      };
+
+      utteranceStoreRef.current.set(item.id, item);
+      setUtterances((prev) => [...prev, item]);
+      return runTranslationForUtterance(item);
+    },
+    [clearInterimCard, ensureSessionStarted, runTranslationForUtterance]
+  );
+
+  const stopVadAudioCapture = useCallback(() => {
+    manualFlushRef.current = null;
+    setIsUserSpeaking(false);
+    if (processorNodeRef.current) {
+      try {
+        processorNodeRef.current.onaudioprocess = null;
+        processorNodeRef.current.disconnect();
+      } catch {
+        // Ignore
+      }
+      processorNodeRef.current = null;
+    }
+    if (muteGainNodeRef.current) {
+      try {
+        muteGainNodeRef.current.disconnect();
+      } catch {
+        // Ignore
+      }
+      muteGainNodeRef.current = null;
+    }
+    if (sourceNodeRef.current) {
+      try {
+        sourceNodeRef.current.disconnect();
+      } catch {
+        // Ignore
+      }
+      sourceNodeRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      try {
+        audioCtxRef.current.close();
+      } catch {
+        // Ignore
+      }
+      audioCtxRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      for (const t of mediaStreamRef.current.getTracks()) {
+        try {
+          t.stop();
+        } catch {
+          // Ignore
+        }
+      }
+      mediaStreamRef.current = null;
+    }
+  }, []);
+
+  const stopMicrophoneInstance = useCallback(() => {
+    activeSessionTokenRef.current += 1;
+    stopVadAudioCapture();
+    clearInterimCard();
+    setLiveListeningLabel(null);
+    setInFlightCount(0);
+    if (srRestartTimerRef.current) {
+      clearTimeout(srRestartTimerRef.current);
+      srRestartTimerRef.current = null;
+    }
+    if (recognitionRef.current) {
+      const r = recognitionRef.current;
+      recognitionRef.current = null;
+      try {
+        r.onend = null;
+        r.onerror = null;
+        r.onresult = null;
+        r.stop();
+      } catch {
+        // Ignore
+      }
+    }
+  }, [clearInterimCard, stopVadAudioCapture]);
+
+  const sendSegmentToCloudAI = useCallback(
+    (prepared16k: Float32Array, sessionToken: number) => {
+      const cur = stateRef.current;
+      const langCodes: LangCode[] =
+        cur.listenSide === "B"
+          ? [cur.langB]
+          : cur.listenSide === "A"
+            ? [cur.langA]
+            : [cur.langB, cur.langA];
+
+      const audioBase64 = encodeWav16kBase64(prepared16k);
+      setInFlightCount((c) => c + 1);
+
+      const requestPromise = (async (): Promise<{ text: string; fatal?: boolean; errorMsg?: string }> => {
+        let lastErrorMsg = "Không thể nhận diện giọng nói, vui lòng thử lại";
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (activeSessionTokenRef.current !== sessionToken) return { text: "" };
+          const ctrl = new AbortController();
+          const timeoutId = setTimeout(() => ctrl.abort(), 14000);
+          try {
+            const res = await fetch("/api/transcribe", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              cache: "no-store",
+              body: JSON.stringify({
+                audioBase64,
+                mimeType: "audio/wav",
+                langCodes
+              }),
+              signal: ctrl.signal
+            });
+            clearTimeout(timeoutId);
+
+            if (res.ok) {
+              const data = (await res.json()) as { text?: string };
+              aiErrorCountRef.current = 0;
+              return { text: typeof data.text === "string" ? data.text.trim() : "" };
+            }
+
+            const errData = (await res.json().catch(() => ({}))) as { error?: string };
+            if (res.status === 503) {
+              return {
+                text: "",
+                fatal: true,
+                errorMsg: errData.error || "Chưa sẵn sàng AI nhận diện giọng nói"
+              };
+            }
+
+            lastErrorMsg = errData.error || `Lỗi máy chủ (${res.status})`;
+            const retryable = res.status === 429 || res.status >= 500;
+            if (!retryable || attempt === 1) {
+              return { text: "", errorMsg: lastErrorMsg };
+            }
+          } catch (err) {
+            clearTimeout(timeoutId);
+            const isAbort = err instanceof DOMException && err.name === "AbortError";
+            lastErrorMsg = isAbort
+              ? "Mạng hơi chậm, vui lòng nói lại"
+              : "Kết nối mạng tạm gián đoạn, vui lòng nói lại";
+            if (attempt === 1) {
+              return { text: "", errorMsg: lastErrorMsg };
+            }
+          }
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        }
+        return { text: "", errorMsg: lastErrorMsg };
+      })();
+
+      // Preserve spoken utterance order when rendering into the transcript
+      transcribeChainRef.current = transcribeChainRef.current.then(async () => {
+        try {
+          const outcome = await requestPromise;
+          if (activeSessionTokenRef.current !== sessionToken) return;
+
+          if (outcome.fatal) {
+            const hasSR = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+            if (hasSR) {
+              stopVadAudioCapture();
+              stateRef.current.recEngine = "browser";
+              setRecEngine("browser");
+              safeSetStorage("hc_rec_engine_v3", "browser");
+              showToast("Đã tự chuyển sang Google Chuẩn để nhận diện nhanh");
+              startCloudSpeechRecognizerRef.current();
+            } else {
+              showToast(outcome.errorMsg || "Chưa sẵn sàng AI nhận diện giọng nói");
+            }
+            return;
+          }
+
+          if (outcome.errorMsg) {
+            aiErrorCountRef.current += 1;
+            if (aiErrorCountRef.current <= 2) {
+              showToast(outcome.errorMsg);
+            }
+            return;
+          }
+
+          if (outcome.text && !isCorruptedTranscript(outcome.text)) {
+            await addUtterance(outcome.text);
+          }
+        } finally {
+          setInFlightCount((c) => Math.max(0, c - 1));
+        }
+      });
+    },
+    [addUtterance, showToast, stopVadAudioCapture]
+  );
+
+  // Fast, mobile-tuned adaptive VAD -> 16kHz WAV -> /api/transcribe (zero mic conflict!)
+  const startAiVadCapture = useCallback(async () => {
+    if (mediaStreamRef.current) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      const hasSR = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+      if (hasSR) {
+        startCloudSpeechRecognizerRef.current();
+        return;
+      }
+      stateRef.current.micShouldRun = false;
+      setMicShouldRun(false);
+      setShowKeyboard(true);
+      showToast("Trình duyệt không hỗ trợ micro — bạn có thể gõ trực tiếp");
+      return;
+    }
+
+    const sessionToken = activeSessionTokenRef.current;
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
+      });
+
+      const cur = stateRef.current;
+      if (
+        activeSessionTokenRef.current !== sessionToken ||
+        !cur.micShouldRun ||
+        cur.isPaused ||
+        cur.screen !== "stream"
+      ) {
+        for (const t of stream.getTracks()) {
+          try {
+            t.stop();
+          } catch {
+            // Ignore
+          }
+        }
+        return;
+      }
+
+      mediaStreamRef.current = stream;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) {
+        stopVadAudioCapture();
+        return;
+      }
+
+      let ctx: AudioContext;
+      try {
+        ctx = new Ctx({ sampleRate: 16000 });
+      } catch {
+        ctx = new Ctx();
+      }
+      audioCtxRef.current = ctx;
+      if (ctx.state === "suspended") {
+        await ctx.resume();
+      }
+
+      const bufSize = ctx.sampleRate <= 24000 ? 2048 : 4096;
+      const sourceNode = ctx.createMediaStreamSource(stream);
+      const processorNode = ctx.createScriptProcessor(bufSize, 1, 1);
+      const muteGainNode = ctx.createGain();
+      muteGainNode.gain.value = 0;
+
+      sourceNodeRef.current = sourceNode;
+      processorNodeRef.current = processorNode;
+      muteGainNodeRef.current = muteGainNode;
+
+      const RATE = 16000;
+      const PRE_RING_MAX = Math.round(0.4 * RATE); // 400ms pre-roll so first syllable is never cut
+      const MIN_SPEECH_SAMPLES = Math.round(0.26 * RATE); // 260ms catches short words like "Xin chào", "你好"
+      const MAX_SEGMENT_SAMPLES = Math.round(8.0 * RATE); // Flush cleanly every 8s max
+
+      let ringChunks: Float32Array[] = [];
+      let ringLength = 0;
+      let speechChunks: Float32Array[] = [];
+      let speechSamples = 0;
+      let silenceSamples = 0;
+      let onsetFrames = 0;
+      let speaking = false;
+      let speechPeakRms = 0;
+      let noiseFloor = 0.0028;
+
+      const flattenChunks = (chunks: Float32Array[]): Float32Array => {
+        let total = 0;
+        for (const c of chunks) total += c.length;
+        const out = new Float32Array(total);
+        let off = 0;
+        for (const c of chunks) {
+          out.set(c, off);
+          off += c.length;
+        }
+        return out;
+      };
+
+      const flushSegment = () => {
+        if (!speaking || speechSamples === 0) return;
+        const totalSamples = speechSamples;
+        const rawCombined = flattenChunks(speechChunks);
+        speechChunks = [];
+        speechSamples = 0;
+        silenceSamples = 0;
+        onsetFrames = 0;
+        speechPeakRms = 0;
+        speaking = false;
+        setIsUserSpeaking(false);
+
+        if (totalSamples < MIN_SPEECH_SAMPLES) return;
+        const prepared = prepareSpeechSegment(rawCombined);
+        if (!prepared) return;
+
+        sendSegmentToCloudAI(prepared, sessionToken);
+      };
+
+      manualFlushRef.current = flushSegment;
+
+      processorNode.onaudioprocess = (e: AudioProcessingEvent) => {
+        const latest = stateRef.current;
+        if (
+          activeSessionTokenRef.current !== sessionToken ||
+          !latest.micShouldRun ||
+          latest.isPaused ||
+          latest.screen !== "stream"
+        ) {
+          return;
+        }
+
+        const ttsActive =
+          "speechSynthesis" in window &&
+          (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+        if (ttsActive) {
+          ttsMuteUntilRef.current = performance.now() + 550;
+          if (speaking) {
+            speechChunks = [];
+            speechSamples = 0;
+            silenceSamples = 0;
+            speaking = false;
+            setIsUserSpeaking(false);
+          }
+          return;
+        }
+        if (performance.now() < ttsMuteUntilRef.current) return;
+
+        const raw = e.inputBuffer.getChannelData(0);
+        const frame = resampleTo16k(raw, ctx.sampleRate);
+
+        let sumSq = 0;
+        for (let i = 0; i < frame.length; i++) {
+          const v = frame[i];
+          sumSq += v * v;
+        }
+        const rms = Math.sqrt(sumSq / frame.length);
+        const threshold = Math.max(0.0065, Math.min(0.035, noiseFloor * 2.1));
+
+        if (!speaking) {
+          if (rms < threshold) {
+            noiseFloor = noiseFloor * 0.94 + Math.min(rms, 0.018) * 0.06;
+            noiseFloor = Math.max(0.0015, Math.min(0.02, noiseFloor));
+            onsetFrames = 0;
+          } else {
+            onsetFrames += 1;
+          }
+
+          ringChunks.push(frame);
+          ringLength += frame.length;
+          while (ringLength > PRE_RING_MAX && ringChunks.length > 1) {
+            const shifted = ringChunks.shift();
+            if (shifted) ringLength -= shifted.length;
+          }
+
+          // Start capturing on 2 active frames OR 1 clear voice frame
+          if (onsetFrames >= 2 || rms > threshold * 1.65) {
+            speaking = true;
+            setIsUserSpeaking(true);
+            silenceSamples = 0;
+            speechPeakRms = rms;
+            speechChunks = [...ringChunks];
+            speechSamples = ringLength;
+            ringChunks = [];
+            ringLength = 0;
+          }
+          return;
+        }
+
+        speechChunks.push(frame);
+        speechSamples += frame.length;
+        if (rms > speechPeakRms) {
+          speechPeakRms = rms;
+        } else {
+          speechPeakRms = speechPeakRms * 0.992;
+        }
+
+        // Dynamic hysteresis so steady ambient noise never keeps VAD stuck open
+        const silenceCutoff = Math.max(threshold * 0.85, speechPeakRms * 0.2);
+        if (rms >= silenceCutoff) {
+          silenceSamples = 0;
+        } else {
+          silenceSamples += frame.length;
+        }
+
+        const silenceFlushTarget =
+          latest.vadSpeed === "natural" ? Math.round(0.88 * RATE) : Math.round(0.55 * RATE);
+
+        if (speechSamples >= MAX_SEGMENT_SAMPLES || silenceSamples >= silenceFlushTarget) {
+          flushSegment();
+        }
+      };
+
+      sourceNode.connect(processorNode);
+      processorNode.connect(muteGainNode);
+      muteGainNode.connect(ctx.destination);
+    } catch (err) {
+      stopVadAudioCapture();
+      const errName = err instanceof Error ? err.name : "";
+      if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+        stateRef.current.micShouldRun = false;
+        setMicShouldRun(false);
+        setShowKeyboard(true);
+        setTimeout(() => quickInputRef.current?.focus(), 40);
+        showToast("Chưa cấp quyền micro — bạn có thể gõ trực tiếp bên dưới");
+      } else {
+        const hasSR = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+        if (hasSR) {
+          startCloudSpeechRecognizerRef.current();
+        } else {
+          stateRef.current.micShouldRun = false;
+          setMicShouldRun(false);
+          setShowKeyboard(true);
+          showToast("Không mở được micro — bạn có thể gõ trực tiếp bên dưới");
+        }
+      }
+    }
+  }, [sendSegmentToCloudAI, showToast, stopVadAudioCapture]);
+
+  // Native Browser SpeechRecognition (Google Chuẩn — single-language streaming, zero mic conflict)
+  const startCloudSpeechRecognizer = useCallback((): boolean => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return false;
+
+    const sessionToken = activeSessionTokenRef.current;
+
+    const launchRecognizer = () => {
+      const cur = stateRef.current;
+      if (
+        activeSessionTokenRef.current !== sessionToken ||
+        !cur.micShouldRun ||
+        cur.isPaused ||
+        cur.screen !== "stream"
+      ) {
+        return;
+      }
+
+      try {
+        const rec = new SR();
+        const activeSide = cur.listenSide === "BOTH" ? cur.cloudActiveSide : cur.listenSide;
+        const listenLang = activeSide === "B" ? cur.langB : cur.langA;
+
+        rec.lang = LANGS[listenLang]?.speech || "vi-VN";
+        rec.interimResults = true;
+        rec.continuous = true;
+        rec.maxAlternatives = 3;
+        recognitionRef.current = rec;
+
+        rec.onresult = (event) => {
+          if (activeSessionTokenRef.current !== sessionToken) return;
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const resItem = event.results[i];
+            if (resItem.isFinal) {
+              const picked = pickBestSpeechAlternative(resItem, listenLang);
+              if (picked.transcript) {
+                const latest = stateRef.current;
+                const pairHasEn = fam(latest.langA) === "en" || fam(latest.langB) === "en";
+                const looksEnglishInViMode =
+                  listenLang === "vi" &&
+                  pairHasEn &&
+                  !VI_DIACRITIC_RE.test(picked.transcript) &&
+                  !VI_WORDS_RE.test(picked.transcript);
+                const effectiveFam = looksEnglishInViMode ? "en" : LANGS[listenLang].whisper;
+
+                addUtterance(picked.transcript, null, {
+                  audioLangHint: effectiveFam
+                });
+              }
+              setLiveListeningLabel(null);
+            } else {
+              interim += resItem[0].transcript;
+            }
+          }
+          if (interim.trim()) {
+            setLiveListeningLabel(interim.trim());
+            updateInterimDraft(interim.trim(), LANGS[listenLang].whisper);
+          }
+        };
+
+        rec.onerror = (e) => {
+          if (activeSessionTokenRef.current !== sessionToken) return;
+          if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+            stateRef.current.micShouldRun = false;
+            setMicShouldRun(false);
+            setShowKeyboard(true);
+            showToast("Micro chưa được cấp quyền — bạn có thể gõ trực tiếp bên dưới");
+            return;
+          }
+          if (e.error === "audio-capture") {
+            stateRef.current.micShouldRun = false;
+            setMicShouldRun(false);
+            setShowKeyboard(true);
+            showToast("Không truy cập được micro — bạn có thể gõ trực tiếp bên dưới");
+          }
+        };
+
+        rec.onend = () => {
+          if (recognitionRef.current === rec) {
+            recognitionRef.current = null;
+          }
+          const latest = stateRef.current;
+          if (
+            activeSessionTokenRef.current === sessionToken &&
+            latest.micShouldRun &&
+            !latest.isPaused &&
+            latest.screen === "stream"
+          ) {
+            if (srRestartTimerRef.current) clearTimeout(srRestartTimerRef.current);
+            srRestartTimerRef.current = setTimeout(launchRecognizer, 160);
+          }
+        };
+
+        rec.start();
+      } catch {
+        recognitionRef.current = null;
+      }
+    };
+
+    launchRecognizer();
+    return true;
+  }, [addUtterance, showToast, updateInterimDraft]);
+
+  startCloudSpeechRecognizerRef.current = startCloudSpeechRecognizer;
+
+  const startMicrophone = useCallback(
+    (overrides?: {
+      recEngine?: "hybrid" | "browser";
+      listenSide?: "BOTH" | "A" | "B";
+      langA?: LangCode;
+      langB?: LangCode;
+    }) => {
+      stopMicrophoneInstance();
+      const nextEngine = overrides?.recEngine ?? stateRef.current.recEngine;
+      const nextSide = overrides?.listenSide ?? stateRef.current.listenSide;
+      const nextLangA = overrides?.langA ?? stateRef.current.langA;
+      const nextLangB = overrides?.langB ?? stateRef.current.langB;
+      const preferredCloud = computePreferredCloudSide(nextSide, nextLangA, nextLangB);
+
+      stateRef.current.micShouldRun = true;
+      stateRef.current.isPaused = false;
+      stateRef.current.recEngine = nextEngine;
+      stateRef.current.listenSide = nextSide;
+      stateRef.current.langA = nextLangA;
+      stateRef.current.langB = nextLangB;
+      stateRef.current.cloudActiveSide = preferredCloud;
+
+      setMicShouldRun(true);
+      setIsPaused(false);
+      setCloudActiveSide(preferredCloud);
+
+      const hasSR = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+      // Single-language lock OR "Google Chuẩn" mode: pure browser SpeechRecognition (zero mic conflict!)
+      if (nextEngine === "browser" || nextSide !== "BOTH") {
+        if (hasSR) {
+          startCloudSpeechRecognizer();
+          return;
+        }
+        startAiVadCapture();
+        return;
+      }
+
+      // Default "Song ngữ AI" mode: fast adaptive 16kHz VAD -> Cloud AI (/api/transcribe)
+      // Zero 250MB WASM download, zero Android mic conflict, true simultaneous 2-way listening!
+      startAiVadCapture();
+    },
+    [startAiVadCapture, startCloudSpeechRecognizer, stopMicrophoneInstance]
+  );
+
+  // Warm up translation endpoints on load & cleanup on unmount
+  useEffect(() => {
+    const warmupTimer = setTimeout(() => {
+      if (navigator.onLine !== false) {
+        fetchGtx("ok", "en", "vi").catch(() => {});
+        fetchClients5("ok", "en", "vi").catch(() => {});
+      }
+    }, 1200);
+
+    return () => {
+      clearTimeout(warmupTimer);
+      stopMicrophoneInstance();
+    };
+  }, [stopMicrophoneInstance]);
+
+  // ========================================================================
+  // USER ACTIONS
+  // ========================================================================
+  const enterLiveSession = (withMic: boolean) => {
+    stateRef.current.screen = "stream";
+    setScreen("stream");
+    ensureSessionStarted();
+    setIsPaused(false);
+    if (withMic) {
+      startMicrophone();
+    } else {
+      stateRef.current.micShouldRun = false;
+      setMicShouldRun(false);
+      setShowKeyboard(true);
+      setTimeout(() => quickInputRef.current?.focus(), 60);
+    }
+  };
+
+  const stopLiveSession = () => {
+    stateRef.current.micShouldRun = false;
+    stateRef.current.isPaused = false;
+    stateRef.current.screen = "home";
+    setMicShouldRun(false);
+    setIsPaused(false);
+    stopMicrophoneInstance();
+    setScreen("home");
+  };
+
+  const handleSelectLangA = (nextA: LangCode) => {
+    let nextB = langB;
+    if (fam(nextA) === fam(langB)) {
+      nextB = langA;
+    }
+    setLangA(nextA);
+    setLangB(nextB);
+    setCloudActiveSide(computePreferredCloudSide(listenSide, nextA, nextB));
+    safeSetStorage("hc_lang_a", nextA);
+    safeSetStorage("hc_lang_b", nextB);
+  };
+
+  const handleSelectLangB = (nextB: LangCode) => {
+    let nextA = langA;
+    if (fam(nextB) === fam(langA)) {
+      nextA = langB;
+    }
+    setLangA(nextA);
+    setLangB(nextB);
+    setCloudActiveSide(computePreferredCloudSide(listenSide, nextA, nextB));
+    safeSetStorage("hc_lang_a", nextA);
+    safeSetStorage("hc_lang_b", nextB);
+  };
+
+  const swapLanguages = () => {
+    const nextA = langB;
+    const nextB = langA;
+    let nextSide = listenSide;
+    if (listenSide === "A") nextSide = "B";
+    else if (listenSide === "B") nextSide = "A";
+
+    setLangA(nextA);
+    setLangB(nextB);
+    setListenSide(nextSide);
+    setCloudActiveSide(computePreferredCloudSide(nextSide, nextA, nextB));
+    safeSetStorage("hc_lang_a", nextA);
+    safeSetStorage("hc_lang_b", nextB);
+
+    if (micShouldRun && !isPaused) {
+      startMicrophone({ langA: nextA, langB: nextB, listenSide: nextSide });
+    }
+  };
+
+  const handleTapCodeLeft = () => {
+    const nextSide: "BOTH" | "B" =
+      recEngine === "browser" ? "B" : listenSide === "B" ? "BOTH" : "B";
+    setListenSide(nextSide);
+    setCloudActiveSide("B");
+    if (micShouldRun && !isPaused) {
+      startMicrophone({ listenSide: nextSide });
+    }
+    showToast(
+      nextSide === "BOTH" && recEngine === "hybrid"
+        ? `Nghe song ngữ ${LANGS[langB].code} ⇄ ${LANGS[langA].code}`
+        : `Đang nghe chuẩn ${LANGS[langB].shortName}${recEngine === "hybrid" ? " (nhấn lại để mở song ngữ)" : ""}`
+    );
+  };
+
+  const handleTapCodeRight = () => {
+    const nextSide: "BOTH" | "A" =
+      recEngine === "browser" ? "A" : listenSide === "A" ? "BOTH" : "A";
+    setListenSide(nextSide);
+    setCloudActiveSide("A");
+    if (micShouldRun && !isPaused) {
+      startMicrophone({ listenSide: nextSide });
+    }
+    showToast(
+      nextSide === "BOTH" && recEngine === "hybrid"
+        ? `Nghe song ngữ ${LANGS[langB].code} ⇄ ${LANGS[langA].code}`
+        : `Đang nghe chuẩn ${LANGS[langA].shortName}${recEngine === "hybrid" ? " (nhấn lại để mở song ngữ)" : ""}`
+    );
+  };
+
+  const handleTogglePinyin = () => {
+    const next = !showPinyin;
+    setShowPinyin(next);
+    safeSetStorage("hc_pinyin", String(next));
+    showToast(next ? "Đã bật phiên âm Pinyin / Romaji / Hàn" : "Đã ẩn phiên âm");
+  };
+
+  const loadSampleConversation = async (
+    sampleLangA: LangCode,
+    sampleLangB: LangCode,
+    turns: Array<{ text: string; time: string }>
+  ) => {
+    stopMicrophoneInstance();
+    stateRef.current.langA = sampleLangA;
+    stateRef.current.langB = sampleLangB;
+    stateRef.current.listenSide = "BOTH";
+    stateRef.current.screen = "stream";
+    stateRef.current.micShouldRun = false;
+    stateRef.current.isPaused = false;
+
+    setLangA(sampleLangA);
+    setLangB(sampleLangB);
+    setListenSide("BOTH");
+    setCloudActiveSide(computePreferredCloudSide("BOTH", sampleLangA, sampleLangB));
+    safeSetStorage("hc_lang_a", sampleLangA);
+    safeSetStorage("hc_lang_b", sampleLangB);
+
+    utteranceStoreRef.current.clear();
+    setUtterances([]);
+    sessionStartedAtRef.current = Date.now();
+    setScreen("stream");
+    setMicShouldRun(false);
+    setIsPaused(false);
+    setShowKeyboard(true);
+
+    for (const turn of turns) {
+      await addUtterance(turn.text, turn.time, {
+        overrideLangA: sampleLangA,
+        overrideLangB: sampleLangB
+      });
+    }
+  };
+
+  const handleQuickInputChange = (val: string) => {
+    setQuickInputValue(val);
+    if (quickPrewarmTimerRef.current) clearTimeout(quickPrewarmTimerRef.current);
+    const trimmed = val.trim();
+    if (trimmed.length < 3) return;
+    quickPrewarmTimerRef.current = setTimeout(() => {
+      if (quickPrewarmAbortRef.current) quickPrewarmAbortRef.current.abort();
+      quickPrewarmAbortRef.current = new AbortController();
+      const dir = detectDirection(trimmed, stateRef.current.langB, stateRef.current.langA);
+      translatePair(trimmed, dir.src, dir.tgt, {
+        signal: quickPrewarmAbortRef.current.signal,
+        showPinyin: stateRef.current.showPinyin
+      }).catch(() => {});
+    }, 150);
+  };
+
+  const handleQuickSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (quickPrewarmTimerRef.current) clearTimeout(quickPrewarmTimerRef.current);
+    const val = quickInputValue.trim();
+    if (!val) return;
+    setQuickInputValue("");
+    addUtterance(val);
+  };
+
+  const handleToggleAutoSpeak = () => {
+    const next = !autoSpeak;
+    setAutoSpeak(next);
+    showToast(next ? "Tự động đọc bản dịch: Bật" : "Tự động đọc bản dịch: Tắt");
+  };
+
+  const handleTogglePause = () => {
+    const nextPaused = !isPaused;
+    setIsPaused(nextPaused);
+    stateRef.current.isPaused = nextPaused;
+    if (nextPaused) {
+      stopMicrophoneInstance();
+    } else if (micShouldRun) {
+      startMicrophone();
+    }
+  };
+
+  const handleToggleKeyboard = () => {
+    const next = !showKeyboard;
+    setShowKeyboard(next);
+    if (next) {
+      setTimeout(() => quickInputRef.current?.focus(), 40);
+    }
+  };
+
+  const handlePickQuickPair = (aRaw: LangCode, bRaw: LangCode) => {
+    const a: LangCode = aRaw.startsWith("zh") ? zhScript : aRaw;
+    const b: LangCode = bRaw.startsWith("zh") ? zhScript : bRaw;
+    setLangB(a);
+    setLangA(b);
+    setCloudActiveSide(computePreferredCloudSide(listenSide, b, a));
+    safeSetStorage("hc_lang_a", b);
+    safeSetStorage("hc_lang_b", a);
+    setMenuOpen(false);
+    if (micShouldRun && !isPaused) {
+      startMicrophone({ langA: b, langB: a });
+    }
+    showToast(`Đã chọn ${LANGS[a].code} ⇄ ${LANGS[b].code}`);
+  };
+
+  const handleCopyAll = () => {
+    setMenuOpen(false);
+    if (!utterances.length) {
+      showToast("Chưa có hội thoại nào để sao chép");
+      return;
+    }
+    const full = utterances
+      .map((u) => `[Người nói ${u.speaker} • ${u.time}]\n${u.original}\n${u.translated}`)
+      .join("\n\n");
+    copyText(full);
+  };
+
+  const handleClearAll = () => {
+    setMenuOpen(false);
+    utteranceStoreRef.current.clear();
+    setUtterances([]);
+    sessionStartedAtRef.current = 0;
+    showToast("Đã xóa hội thoại");
+  };
+
+  const handleSetChineseScript = (scriptCode: "zh-Hans" | "zh-Hant") => {
+    setZhScript(scriptCode);
+    safeSetStorage("hc_zh_script", scriptCode);
+    let nextA = langA;
+    let nextB = langB;
+    if (langA.startsWith("zh")) nextA = scriptCode;
+    if (langB.startsWith("zh")) nextB = scriptCode;
+    setLangA(nextA);
+    setLangB(nextB);
+    safeSetStorage("hc_lang_a", nextA);
+    safeSetStorage("hc_lang_b", nextB);
+  };
+
+  const isStream = screen === "stream";
+  const isHome = screen === "home";
+  const isDual = listenSide === "BOTH" && recEngine === "hybrid";
+  const activeSingleSide = listenSide === "BOTH" ? cloudActiveSide : listenSide;
+
+  const computedListeningText = (() => {
+    if (liveListeningLabel) return liveListeningLabel;
+    if (isPaused) return "Đã tạm dừng";
+    if (!micShouldRun) {
+      return `Sẵn sàng dịch (${LANGS[langB].code} ⇄ ${LANGS[langA].code})...`;
+    }
+    if (isUserSpeaking) {
+      return "Đang thu giọng nói...";
+    }
+    if (inFlightCount > 0) {
+      return "Đang nhận diện & dịch...";
+    }
+    if (isDual) {
+      return `Đang nghe song ngữ ${LANGS[langB].code} ⇄ ${LANGS[langA].code}...`;
+    }
+    const activeListenLang = activeSingleSide === "B" ? langB : langA;
+    return `Đang lắng nghe (${LANGS[activeListenLang].shortName})...`;
+  })();
+
+  const listeningRowClass = [
+    "listening-row",
+    isPaused ? "is-paused" : "",
+    !isPaused && isUserSpeaking ? "is-speaking" : "",
+    !isPaused && !isUserSpeaking && inFlightCount > 0 ? "is-processing" : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div className="viewport-wrap">
+      <div id="app-frame" className={`app-frame${largeFont ? " font-large" : ""}`}>
+        {/* TOP HEADER BAR */}
+        <header className="top-nav">
+          <div className="nav-left">
+            <button
+              id="btn-menu"
+              className="circle-pill-btn"
+              type="button"
+              aria-label="Mở menu tùy chọn"
+              title="Menu & Cặp ngôn ngữ nhanh"
+              onClick={() => setMenuOpen(true)}
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.3"
+                strokeLinecap="round"
+              >
+                <line x1="4" y1="7" x2="20" y2="7" />
+                <line x1="4" y1="12" x2="16" y2="12" />
+                <line x1="4" y1="17" x2="12" y2="17" />
+              </svg>
+            </button>
+            {!isStream && (
+              <h1 id="home-title" className="home-title">
+                Hai chiều
+              </h1>
+            )}
+          </div>
+
+          {isStream && (
+            <div
+              id="compact-pair-pill"
+              className={`compact-pair-pill${isDual ? " is-dual-listening" : ""}`}
+            >
+              <button
+                id="btn-code-left"
+                className={`pair-code-btn${isDual || activeSingleSide === "B" ? " is-listening-lang" : ""}`}
+                type="button"
+                title="Đang nghe song song 2 ngôn ngữ — nhấn để chỉ định hoặc mở lại nghe kép"
+                onClick={handleTapCodeLeft}
+              >
+                {LANGS[langB].code}
+              </button>
+              <button
+                id="btn-compact-swap"
+                className="compact-swap-btn"
+                type="button"
+                title="Đổi chiều cặp ngôn ngữ"
+                aria-label="Đổi chiều ngôn ngữ"
+                onClick={swapLanguages}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M7 10h14l-4-4" />
+                  <path d="M17 14H3l4 4" />
+                </svg>
+              </button>
+              <button
+                id="btn-code-right"
+                className={`pair-code-btn${isDual || activeSingleSide === "A" ? " is-listening-lang" : ""}`}
+                type="button"
+                title="Đang nghe song song 2 ngôn ngữ — nhấn để chỉ định hoặc mở lại nghe kép"
+                onClick={handleTapCodeRight}
+              >
+                {LANGS[langA].code}
+              </button>
+            </div>
+          )}
+
+          <div className="right-action-pill">
+            <button
+              id="btn-pinyin-sparkle"
+              className={`pill-icon-btn sparkle-btn${!showPinyin ? " is-off" : ""}`}
+              type="button"
+              title="Bật / Tắt phiên âm (Pinyin · Romaji · Hàn)"
+              aria-label="Bật tắt phiên âm"
+              onClick={handleTogglePinyin}
+            >
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M11 3 9.2 8.2 4 10l5.2 1.8L11 17l1.8-5.2L18 10l-5.2-1.8L11 3Z" />
+                <path d="M18.5 16v4" />
+                <path d="M16.5 18h4" />
+              </svg>
+            </button>
+            <button
+              id="btn-settings"
+              className="pill-icon-btn"
+              type="button"
+              title="Cài đặt hiển thị & giọng đọc"
+              aria-label="Cài đặt"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              >
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="8" y1="4" x2="8" y2="8" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="16" y1="10" x2="16" y2="14" />
+                <line x1="4" y1="18" x2="20" y2="18" />
+                <line x1="10" y1="16" x2="10" y2="20" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        {/* FULL LANGUAGE SELECTOR ROW */}
+        {!isStream && (
+          <section
+            id="lang-selector-row"
+            className="lang-selector-row"
+            aria-label="Chọn hai ngôn ngữ dịch trực tiếp"
+          >
+            <div className="lang-pill-box">
+              <select
+                id="select-lang-a"
+                className="lang-pill-select"
+                aria-label="Ngôn ngữ thứ nhất"
+                value={langA}
+                onChange={(e) => handleSelectLangA(e.target.value as LangCode)}
+              >
+                <option value="zh-Hans">Tiếng Trung (Giản thể)</option>
+                <option value="zh-Hant">Tiếng Trung (Phồn thể)</option>
+                <option value="ja">Tiếng Nhật</option>
+                <option value="ko">Tiếng Hàn</option>
+                <option value="vi">Tiếng Việt</option>
+                <option value="en">Tiếng Anh</option>
+              </select>
+            </div>
+
+            <button
+              id="btn-home-swap"
+              className="swap-mid-btn"
+              type="button"
+              title="Đổi chiều hai ngôn ngữ"
+              aria-label="Đổi chiều hai ngôn ngữ"
+              onClick={swapLanguages}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M7 10h14l-4-4" />
+                <path d="M17 14H3l4 4" />
+              </svg>
+            </button>
+
+            <div className="lang-pill-box">
+              <select
+                id="select-lang-b"
+                className="lang-pill-select"
+                aria-label="Ngôn ngữ thứ hai"
+                value={langB}
+                onChange={(e) => handleSelectLangB(e.target.value as LangCode)}
+              >
+                <option value="vi">Tiếng Việt</option>
+                <option value="en">Tiếng Anh</option>
+                <option value="zh-Hans">Tiếng Trung (Giản thể)</option>
+                <option value="zh-Hant">Tiếng Trung (Phồn thể)</option>
+                <option value="ja">Tiếng Nhật</option>
+                <option value="ko">Tiếng Hàn</option>
+              </select>
+            </div>
+          </section>
+        )}
+
+        {/* SCREEN 1: HOME READY STAGE */}
+        {isHome && (
+          <main id="screen-home" className="home-stage">
+            <div className="mascot-wrap" aria-hidden="true">
+              <svg
+                width="184"
+                height="164"
+                viewBox="0 0 220 196"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M52 108C40 132 56 154 88 156"
+                  stroke="#F5DFAD"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M83 151L90 156L82 160"
+                  stroke="#F5DFAD"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M168 96C180 68 164 42 124 40"
+                  stroke="#F5DFAD"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M129 35L122 40L129 45"
+                  stroke="#F5DFAD"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+
+                <ellipse cx="64" cy="48" rx="22" ry="18" fill="#F99639" />
+                <path d="M68 64L74 71L77 62" fill="#F99639" />
+                <text
+                  x="64"
+                  y="54"
+                  textAnchor="middle"
+                  fill="#FFFFFF"
+                  fontSize="18"
+                  fontWeight="700"
+                  fontFamily="sans-serif"
+                >
+                  文
+                </text>
+
+                <path
+                  d="M77 74C75 61 86 58 95 66L110 56L125 66C134 58 145 61 143 74C152 86 153 108 143 124C135 136 125 140 110 140C95 140 85 136 77 124C67 108 68 86 77 74Z"
+                  fill="url(#mascotGrad)"
+                />
+                <rect x="93" y="136" width="11" height="16" rx="5.5" fill="#F15B32" />
+                <ellipse cx="97" cy="151" rx="7.5" ry="4.5" fill="#F15B32" />
+                <rect x="116" y="136" width="11" height="16" rx="5.5" fill="#F15B32" />
+                <ellipse cx="122" cy="151" rx="7.5" ry="4.5" fill="#F15B32" />
+
+                <rect
+                  x="76"
+                  y="83"
+                  width="68"
+                  height="31"
+                  rx="15.5"
+                  fill="#FFE6D4"
+                  fillOpacity="0.65"
+                  stroke="#FFD6BA"
+                  strokeWidth="2"
+                />
+                <path
+                  d="M93 99C94.5 93 101.5 93 103 99"
+                  stroke="#3B231A"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M117 99C118.5 93 125.5 93 127 99"
+                  stroke="#3B231A"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                />
+                <path d="M105 107C107 111 113 111 115 107" fill="#7A2E1D" />
+
+                <ellipse
+                  cx="70"
+                  cy="102"
+                  rx="9"
+                  ry="13"
+                  fill="#FFF3E0"
+                  stroke="#F59B42"
+                  strokeWidth="2.5"
+                />
+                <circle cx="68" cy="102" r="4" fill="#F58233" />
+                <ellipse
+                  cx="150"
+                  cy="102"
+                  rx="8"
+                  ry="12"
+                  fill="#FFF3E0"
+                  stroke="#F59B42"
+                  strokeWidth="2.5"
+                />
+
+                <g transform="rotate(11 124 126)">
+                  <rect x="111" y="110" width="24" height="33" rx="5" fill="#32353E" />
+                  <path d="M117 126H129" stroke="#7E8596" strokeWidth="2" strokeLinecap="round" />
+                  <path d="M120 123V129" stroke="#7E8596" strokeWidth="2" strokeLinecap="round" />
+                  <path d="M124 121V131" stroke="#7E8596" strokeWidth="2" strokeLinecap="round" />
+                </g>
+                <ellipse cx="106" cy="127" rx="8" ry="5.5" fill="#F05A30" />
+                <ellipse cx="136" cy="125" rx="7" ry="5.5" fill="#F05A30" />
+
+                <line
+                  x1="145"
+                  y1="56"
+                  x2="148"
+                  y2="48"
+                  stroke="#F26739"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1="152"
+                  y1="63"
+                  x2="159"
+                  y2="58"
+                  stroke="#F26739"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                />
+
+                <ellipse cx="166" cy="108" rx="18" ry="15" fill="#F57931" />
+                <path d="M153 117L147 122L156 121" fill="#F57931" />
+                <text
+                  x="166"
+                  y="113"
+                  textAnchor="middle"
+                  fill="#FFFFFF"
+                  fontSize="14"
+                  fontWeight="700"
+                  fontFamily="sans-serif"
+                >
+                  Aa
+                </text>
+
+                <defs>
+                  <linearGradient
+                    id="mascotGrad"
+                    x1="110"
+                    y1="56"
+                    x2="110"
+                    y2="142"
+                    gradientUnits="userSpaceOnUse"
+                  >
+                    <stop stopColor="#FF9848" />
+                    <stop offset="1" stopColor="#F15F36" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+
+            <h2 className="home-heading">Dịch trực tiếp</h2>
+            <p className="home-desc">
+              Chọn hai ngôn ngữ để dịch hai chiều theo thời gian thực bằng giọng nói hoặc gõ trực tiếp.
+            </p>
+
+            <div className="home-quick-chips">
+              <button
+                id="btn-demo-vi-zh"
+                className="mini-sample-pill"
+                type="button"
+                onClick={() =>
+                  loadSampleConversation(zhScript, "vi", [
+                    { text: "Xin chào bạn, khỏe không?", time: "00:00" },
+                    { text: "Ờ, ngày mai bạn có bận gì không?", time: "00:04" },
+                    { text: "你是哪个人?", time: "00:08" }
+                  ])
+                }
+              >
+                ✨ Mẫu Việt ⇄ Trung
+              </button>
+              <button
+                id="btn-demo-vi-ja"
+                className="mini-sample-pill"
+                type="button"
+                onClick={() =>
+                  loadSampleConversation("ja", "vi", [
+                    { text: "Xin chào, rất vui được gặp bạn", time: "00:00" },
+                    { text: "こんにちは、お元気ですか？", time: "00:04" },
+                    { text: "Lịch họp hôm nay bắt đầu lúc mấy giờ?", time: "00:08" }
+                  ])
+                }
+              >
+                ✨ Mẫu Việt ⇄ Nhật
+              </button>
+              <button
+                id="btn-demo-vi-ko"
+                className="mini-sample-pill"
+                type="button"
+                onClick={() =>
+                  loadSampleConversation("ko", "vi", [
+                    { text: "Xin chào, rất vui được gặp bạn", time: "00:00" },
+                    { text: "안녕하세요, 잘 지내세요?", time: "00:04" },
+                    { text: "Ngày mai chúng ta họp lúc 9 giờ sáng nhé", time: "00:08" }
+                  ])
+                }
+              >
+                ✨ Mẫu Việt ⇄ Hàn
+              </button>
+              <button
+                id="btn-demo-vi-en"
+                className="mini-sample-pill"
+                type="button"
+                onClick={() =>
+                  loadSampleConversation("en", "vi", [
+                    { text: "Xin chào, ngày mai chúng ta họp lúc 9 giờ sáng nhé!", time: "00:00" },
+                    { text: "Sounds great! Could you send me the agenda before Friday?", time: "00:05" },
+                    { text: "Chắc chắn rồi, tôi sẽ gửi ngay chiều nay.", time: "00:09" }
+                  ])
+                }
+              >
+                ✨ Mẫu Việt ⇄ Anh
+              </button>
+            </div>
+          </main>
+        )}
+
+        {/* SCREEN 2: ACTIVE LIVE 2-WAY STREAM */}
+        {isStream && (
+          <main id="screen-stream" ref={streamStageRef} className="stream-stage">
+            <div id="utterance-list" className="utterance-list">
+              {utterances.map((item) => (
+                <article key={item.id} className="utterance-item">
+                  <div className="utterance-meta">
+                    <span className="utterance-meta-left">
+                      <span>
+                        Người nói {item.speaker} • {item.time}
+                      </span>
+                      <span className="utterance-dir-badge">
+                        {LANGS[item.srcLang].code} → {LANGS[item.tgtLang].code}
+                      </span>
+                      {item.txMs ? <span className="utterance-latency">{item.txMs}ms</span> : null}
+                    </span>
+                    <div className="utterance-actions">
+                      <button
+                        type="button"
+                        className="mini-icon-action"
+                        title="Nghe bản dịch"
+                        onClick={() => speakText(item.translated, item.tgtLang)}
+                      >
+                        🔊
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-icon-action"
+                        title="Sao chép"
+                        onClick={() => copyText(`${item.original}\n${item.translated}`)}
+                      >
+                        📋
+                      </button>
+                    </div>
+                  </div>
+                  <p className="utterance-original">{item.original}</p>
+                  <p className="utterance-translated">{item.translated}</p>
+                  {showPinyin && item.pinyin ? (
+                    <p className="utterance-pinyin utterance-pinyin-stream">{item.pinyin}</p>
+                  ) : null}
+                </article>
+              ))}
+
+              {interimDraft && (
+                <article id="live-interim-row" className="utterance-item is-interim">
+                  <div className="utterance-meta">
+                    <span className="utterance-meta-left">
+                      Người nói {interimDraft.speaker} • Đang nói...
+                    </span>
+                    <span className="utterance-dir-badge">
+                      {LANGS[interimDraft.srcLang].code} → {LANGS[interimDraft.tgtLang].code}
+                    </span>
+                  </div>
+                  <p className="utterance-original">{interimDraft.original}</p>
+                  <p className="utterance-translated">{interimDraft.translated}</p>
+                </article>
+              )}
+            </div>
+
+            <div id="listening-row" className={listeningRowClass}>
+              <div className="wave-bars" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
+              <span id="listening-text">{computedListeningText}</span>
+              {isUserSpeaking && !isPaused && (
+                <button
+                  type="button"
+                  className="listening-flush-btn"
+                  onClick={() => manualFlushRef.current?.()}
+                >
+                  Dịch ngay
+                </button>
+              )}
+            </div>
+          </main>
+        )}
+
+        {/* HOME BOTTOM LAUNCH CONTROLS */}
+        {isHome && (
+          <footer id="home-bottom" className="home-bottom">
+            <div id="mic-launch-group" className="mic-launch-group">
+              <button
+                id="btn-start-mic"
+                className="mic-launch-ring"
+                type="button"
+                aria-label="Chạm để bắt đầu dịch trực tiếp"
+                onClick={() => enterLiveSession(true)}
+              >
+                <span className="mic-launch-core">
+                  <svg
+                    width="26"
+                    height="26"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" y1="19" x2="12" y2="22" />
+                  </svg>
+                </span>
+              </button>
+              <div className="mic-caption-row">
+                <span>Chạm để bắt đầu</span>
+                <button
+                  id="btn-start-keyboard"
+                  className="text-start-link"
+                  type="button"
+                  onClick={() => enterLiveSession(false)}
+                >
+                  hoặc Gõ chữ ⌨️
+                </button>
+              </div>
+            </div>
+          </footer>
+        )}
+
+        {/* ACTIVE SESSION FLOATING DOCK */}
+        {isStream && (
+          <div id="session-dock" className="session-dock-wrap">
+            {showKeyboard && (
+              <form id="quick-composer" className="quick-composer" onSubmit={handleQuickSubmit}>
+                <input
+                  id="quick-input"
+                  ref={quickInputRef}
+                  className="quick-input"
+                  type="text"
+                  value={quickInputValue}
+                  onChange={(e) => handleQuickInputChange(e.target.value)}
+                  placeholder={`Gõ ${LANGS[langB].shortName} hoặc ${LANGS[langA].shortName} để dịch tức thì...`}
+                  autoComplete="off"
+                />
+                <button className="quick-send-btn" type="submit">
+                  Dịch
+                </button>
+              </form>
+            )}
+
+            <div className="dock-controls-row">
+              <div className="control-capsule">
+                <button
+                  id="btn-dock-mute"
+                  className="dock-mute-btn"
+                  type="button"
+                  title="Bật / Tắt tự động đọc to bản dịch"
+                  aria-label="Bật tắt âm thanh"
+                  onClick={handleToggleAutoSpeak}
+                >
+                  {!autoSpeak ? (
+                    <svg
+                      id="icon-speaker-off"
+                      width="21"
+                      height="21"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
+                      <line x1="22" y1="9" x2="16" y2="15" />
+                      <line x1="16" y1="9" x2="22" y2="15" />
+                    </svg>
+                  ) : (
+                    <svg
+                      id="icon-speaker-on"
+                      width="21"
+                      height="21"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" />
+                      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                      <path d="M18.8 5.5a9.5 9.5 0 0 1 0 13" />
+                    </svg>
+                  )}
+                </button>
+
+                <button
+                  id="btn-dock-pause"
+                  className="dock-pause-btn"
+                  type="button"
+                  title="Tạm dừng / Tiếp tục nghe"
+                  aria-label="Tạm dừng hoặc tiếp tục"
+                  onClick={handleTogglePause}
+                >
+                  {!isPaused ? (
+                    <svg id="icon-pause" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                      <rect x="6" y="5" width="4" height="14" rx="1.5" />
+                      <rect x="14" y="5" width="4" height="14" rx="1.5" />
+                    </svg>
+                  ) : (
+                    <svg id="icon-resume" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                      <polygon points="7 5 19 12 7 19 7 5" />
+                    </svg>
+                  )}
+                </button>
+
+                <button
+                  id="btn-dock-stop"
+                  className="dock-stop-btn"
+                  type="button"
+                  title="Kết thúc phiên và về màn hình chính"
+                  aria-label="Dừng phiên dịch"
+                  onClick={stopLiveSession}
+                >
+                  <span className="stop-square" />
+                </button>
+              </div>
+
+              <button
+                id="btn-toggle-keyboard"
+                className={`assistant-fab${showKeyboard ? " is-active" : ""}`}
+                type="button"
+                title="Ẩn / Hiện khung gõ bàn phím nhanh"
+                aria-label="Bàn phím nhập nhanh"
+                onClick={handleToggleKeyboard}
+              >
+                <svg width="26" height="26" viewBox="0 0 36 36" fill="none">
+                  <path
+                    d="M18 5L22.5 9.5L28 8.5L27.5 14.5L31 19L27 23.5L25 28L18 29.5L11 28L9 23.5L5 19L8.5 14.5L8 8.5L13.5 9.5L18 5Z"
+                    fill="url(#fabGrad)"
+                  />
+                  <circle cx="18" cy="18" r="6.5" fill="#FFFFFF" />
+                  <line
+                    x1="16"
+                    y1="16.5"
+                    x2="16"
+                    y2="19.5"
+                    stroke="#EE5A36"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1="20"
+                    y1="16.5"
+                    x2="20"
+                    y2="19.5"
+                    stroke="#EE5A36"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                  <defs>
+                    <linearGradient
+                      id="fabGrad"
+                      x1="18"
+                      y1="5"
+                      x2="18"
+                      y2="30"
+                      gradientUnits="userSpaceOnUse"
+                    >
+                      <stop stopColor="#FF8C3B" />
+                      <stop offset="1" stopColor="#EB5038" />
+                    </linearGradient>
+                  </defs>
+                </svg>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* MENU BOTTOM SHEET */}
+        {menuOpen && (
+          <div
+            id="menu-backdrop"
+            className="overlay-backdrop"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMenuOpen(false);
+            }}
+          >
+            <div className="bottom-sheet" role="dialog" aria-label="Menu cặp ngôn ngữ và tiện ích">
+              <div className="sheet-handle" />
+              <div className="sheet-header">
+                <h2>Cặp ngôn ngữ &amp; Phiên dịch</h2>
+                <button
+                  id="btn-close-menu"
+                  className="mini-icon-action"
+                  type="button"
+                  aria-label="Đóng"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="menu-list">
+                {QUICK_PAIRS.map((pair) => (
+                  <button
+                    key={pair.code}
+                    className="menu-action-item quick-pair-item"
+                    type="button"
+                    onClick={() => handlePickQuickPair(pair.a, pair.b)}
+                  >
+                    <span>{pair.label}</span>
+                    <span>{pair.code}</span>
+                  </button>
+                ))}
+                <button
+                  id="btn-menu-sample"
+                  className="menu-action-item"
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    loadSampleConversation(zhScript, "vi", [
+                      { text: "Xin chào bạn, khỏe không?", time: "00:00" },
+                      { text: "Ờ, ngày mai bạn có bận gì không?", time: "00:04" },
+                      { text: "你是哪个人?", time: "00:08" }
+                    ]);
+                  }}
+                >
+                  <span>✨ Chèn hội thoại mẫu 2 chiều (Việt ⇄ Trung)</span>
+                  <span>Thử ngay</span>
+                </button>
+                <button
+                  id="btn-menu-copy-all"
+                  className="menu-action-item"
+                  type="button"
+                  onClick={handleCopyAll}
+                >
+                  <span>📋 Sao chép toàn bộ bản ghi hội thoại</span>
+                  <span>Copy</span>
+                </button>
+                <button
+                  id="btn-menu-clear-all"
+                  className="menu-action-item"
+                  type="button"
+                  onClick={handleClearAll}
+                >
+                  <span>🗑️ Xóa sạch hội thoại hiện tại</span>
+                  <span>Xóa</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SETTINGS BOTTOM SHEET */}
+        {settingsOpen && (
+          <div
+            id="settings-backdrop"
+            className="overlay-backdrop"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSettingsOpen(false);
+            }}
+          >
+            <div className="bottom-sheet" role="dialog" aria-label="Cài đặt ứng dụng">
+              <div className="sheet-handle" />
+              <div className="sheet-header">
+                <h2>Cài đặt ứng dụng</h2>
+                <button
+                  id="btn-close-settings"
+                  className="mini-icon-action"
+                  type="button"
+                  aria-label="Đóng"
+                  onClick={() => setSettingsOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div>
+                <div className="setting-row">
+                  <div className="setting-label">
+                    <strong>Nhận diện giọng nói</strong>
+                    <span>Song ngữ AI tự nghe cả 2 chiều siêu nhanh</span>
+                  </div>
+                  <div className="pill-segment">
+                    <button
+                      id="set-rec-dual"
+                      className={recEngine === "hybrid" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setRecEngine("hybrid");
+                        setListenSide("BOTH");
+                        safeSetStorage("hc_rec_engine_v3", "hybrid");
+                        if (micShouldRun && !isPaused) {
+                          startMicrophone({ recEngine: "hybrid", listenSide: "BOTH" });
+                        }
+                        showToast("Đã bật nhận diện Song ngữ AI tự động");
+                      }}
+                    >
+                      Song ngữ
+                    </button>
+                    <button
+                      id="set-rec-browser"
+                      className={recEngine === "browser" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setRecEngine("browser");
+                        setCloudActiveSide(computePreferredCloudSide(listenSide, langA, langB));
+                        safeSetStorage("hc_rec_engine_v3", "browser");
+                        if (micShouldRun && !isPaused) {
+                          startMicrophone({ recEngine: "browser" });
+                        }
+                        showToast("Đã chọn Google Chuẩn (chạm mã ngôn ngữ trên cùng để đổi bên)");
+                      }}
+                    >
+                      Google Chuẩn
+                    </button>
+                  </div>
+                </div>
+
+                <div className="setting-row">
+                  <div className="setting-label">
+                    <strong>Tốc độ ngắt câu</strong>
+                    <span>Nhanh (0.55s) cho hội thoại ngắn, Tự nhiên (0.9s) cho câu dài</span>
+                  </div>
+                  <div className="pill-segment">
+                    <button
+                      id="set-vad-fast"
+                      className={vadSpeed === "fast" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setVadSpeed("fast");
+                        safeSetStorage("hc_vad_speed", "fast");
+                        showToast("Ngắt câu nhanh (0.55 giây)");
+                      }}
+                    >
+                      Nhanh
+                    </button>
+                    <button
+                      id="set-vad-natural"
+                      className={vadSpeed === "natural" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setVadSpeed("natural");
+                        safeSetStorage("hc_vad_speed", "natural");
+                        showToast("Ngắt câu tự nhiên (0.9 giây)");
+                      }}
+                    >
+                      Tự nhiên
+                    </button>
+                  </div>
+                </div>
+
+                <div className="setting-row">
+                  <div className="setting-label">
+                    <strong>Phiên âm (Pinyin / Romaji / Hàn)</strong>
+                    <span>Hiển thị cách đọc cho tiếng Trung, Nhật, Hàn</span>
+                  </div>
+                  <div className="pill-segment">
+                    <button
+                      id="set-py-on"
+                      className={showPinyin ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setShowPinyin(true);
+                        safeSetStorage("hc_pinyin", "true");
+                      }}
+                    >
+                      Bật
+                    </button>
+                    <button
+                      id="set-py-off"
+                      className={!showPinyin ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setShowPinyin(false);
+                        safeSetStorage("hc_pinyin", "false");
+                      }}
+                    >
+                      Tắt
+                    </button>
+                  </div>
+                </div>
+
+                <div className="setting-row">
+                  <div className="setting-label">
+                    <strong>Hệ chữ Tiếng Trung</strong>
+                    <span>Áp dụng cho dịch và nhận diện</span>
+                  </div>
+                  <div className="pill-segment">
+                    <button
+                      id="set-zh-hans"
+                      className={zhScript === "zh-Hans" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => handleSetChineseScript("zh-Hans")}
+                    >
+                      Giản thể
+                    </button>
+                    <button
+                      id="set-zh-hant"
+                      className={zhScript === "zh-Hant" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => handleSetChineseScript("zh-Hant")}
+                    >
+                      Phồn thể
+                    </button>
+                  </div>
+                </div>
+
+                <div className="setting-row">
+                  <div className="setting-label">
+                    <strong>Cỡ chữ hội thoại</strong>
+                    <span>Tăng kích thước chữ để dễ nhìn từ xa</span>
+                  </div>
+                  <div className="pill-segment">
+                    <button
+                      id="set-font-normal"
+                      className={!largeFont ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setLargeFont(false);
+                        safeSetStorage("hc_font", "normal");
+                      }}
+                    >
+                      Vừa
+                    </button>
+                    <button
+                      id="set-font-large"
+                      className={largeFont ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setLargeFont(true);
+                        safeSetStorage("hc_font", "large");
+                      }}
+                    >
+                      Lớn
+                    </button>
+                  </div>
+                </div>
+
+                <div className="setting-row setting-row-last">
+                  <div className="setting-label">
+                    <strong>Giao diện nền</strong>
+                    <span>Nền kem dịu mắt hoặc chế độ ban đêm</span>
+                  </div>
+                  <div className="pill-segment">
+                    <button
+                      id="set-theme-light"
+                      className={theme === "light" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setTheme("light");
+                        safeSetStorage("hc_theme", "light");
+                      }}
+                    >
+                      Kem sáng
+                    </button>
+                    <button
+                      id="set-theme-dark"
+                      className={theme === "dark" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setTheme("dark");
+                        safeSetStorage("hc_theme", "dark");
+                      }}
+                    >
+                      Tối
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Toast Feedback Pill */}
+        <div
+          id="toast-pill"
+          className={`toast-pill${toastShown ? " is-shown" : ""}`}
+          role="status"
+          aria-live="polite"
+        >
+          {toastMsg}
+        </div>
+      </div>
+    </div>
+  );
+}

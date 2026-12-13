@@ -1,0 +1,3637 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hai chiều — Dịch Trực Tiếp Việt · Anh · Trung · Nhật · Hàn</title>
+  <meta name="description" content="Ứng dụng Web dịch ngôn ngữ hai chiều trực tiếp theo thời gian thực giữa Tiếng Việt, Tiếng Anh, Tiếng Trung, Tiếng Nhật và Tiếng Hàn với AI nhận diện song ngữ." />
+  <meta name="theme-color" content="#F8F7F4" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="preconnect" href="https://translate.googleapis.com" crossorigin />
+  <link rel="preconnect" href="https://clients5.google.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://huggingface.co" crossorigin />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmdHcmFkIiB4MT0iNjQiIHkxPSIzMiIgeDI9IjQ0OCIgeTI9IjQ4MCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjRkY4QzNCIi8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0YxNUYzNiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3QgeD0iMjQiIHk9IjI0IiB3aWR0aD0iNDY0IiBoZWlnaHQ9IjQ2NCIgcng9IjExMiIgZmlsbD0idXJsKCNiZ0dyYWQpIi8+CiAgPHJlY3QgeD0iNzYiIHk9IjEwNiIgd2lkdGg9IjE5MCIgaGVpZ2h0PSIxNTYiIHJ4PSIzNCIgZmlsbD0iI0ZGRkZGRiIgZmlsbC1vcGFjaXR5PSIwLjk2Ii8+CiAgPHJlY3QgeD0iMjQ2IiB5PSIyNTAiIHdpZHRoPSIxOTAiIGhlaWdodD0iMTU2IiByeD0iMzQiIGZpbGw9IiNGRkYzRTAiIGZpbGwtb3BhY2l0eT0iMC45NiIvPgogIDx0ZXh0IHg9IjE3MSIgeT0iMjA2IiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjRjE1RjM2IiBmb250LXNpemU9Ijk0IiBmb250LXdlaWdodD0iODAwIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiI+5paHPC90ZXh0PgogIDx0ZXh0IHg9IjM0MSIgeT0iMzUyIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmaWxsPSIjRTA1NTJEIiBmb250LXNpemU9IjkwIiBmb250LXdlaWdodD0iODAwIiBmb250LWZhbWlseT0ic2Fucy1zZXJpZiI+QTwvdGV4dD4KICA8cGF0aCBkPSJNMzEyIDE1NEgzOTZMMzY0IDEyMiIgc3Ryb2tlPSIjRkZGRkZGIiBzdHJva2Utd2lkdGg9IjI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8cGF0aCBkPSJNMjAwIDM1OEgxMTZMMTQ4IDM5MCIgc3Ryb2tlPSIjRkZGRkZGIiBzdHJva2Utd2lkdGg9IjI0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KPC9zdmc+Cg==" />
+  <style>
+/* ==========================================================================
+   Hai Chiều — Live Bidirectional Translator Web App (VI ⇄ EN ⇄ ZH)
+   Clean Soft-Cream Minimalist Interface inspired by User Reference Design
+   ========================================================================== */
+
+:root {
+  --bg-outer: #EFECE7;
+  --bg-app: #F8F7F4;
+  --bg-pill: #FFFFFF;
+  --bg-muted-circle: #EAE9E5;
+  --bg-active-tab: #F3F2F7;
+  --bg-sheet: #FFFFFF;
+  --bg-backdrop: rgba(20, 20, 22, 0.34);
+
+  --ink-primary: #161618;
+  --ink-secondary: #68686E;
+  --ink-tertiary: #96969C;
+  --ink-coral: #E06B46;
+  --ink-coral-strong: #D95732;
+  --ink-pinyin: #9A6D5E;
+
+  --accent-orange-start: #FF8238;
+  --accent-orange-end: #EE5637;
+  --accent-stop-red: #EB4045;
+
+  --border-soft: rgba(22, 22, 24, 0.06);
+  --shadow-pill:
+    0 2px 10px rgba(20, 20, 24, 0.055),
+    0 1px 2px rgba(20, 20, 24, 0.035);
+  --shadow-floating:
+    0 6px 24px rgba(20, 20, 24, 0.08),
+    0 2px 6px rgba(20, 20, 24, 0.04);
+  --shadow-mic:
+    0 10px 28px rgba(238, 86, 55, 0.26),
+    0 2px 8px rgba(20, 20, 24, 0.06);
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'Noto Sans JP', 'Noto Sans KR', 'PingFang SC', 'Hiragino Sans', 'Malgun Gothic', 'Microsoft YaHei', sans-serif;
+  --transition-fast: 160ms cubic-bezier(0.2, 0, 0, 1);
+  --transition-smooth: 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] {
+  --bg-outer: #0E0F12;
+  --bg-app: #16171B;
+  --bg-pill: #22242A;
+  --bg-muted-circle: #2E3139;
+  --bg-active-tab: #2C2F37;
+  --bg-sheet: #1F2127;
+  --bg-backdrop: rgba(0, 0, 0, 0.58);
+
+  --ink-primary: #F3F3F5;
+  --ink-secondary: #9E9EA8;
+  --ink-tertiary: #6E6E78;
+  --ink-coral: #F2825F;
+  --ink-coral-strong: #FF9472;
+  --ink-pinyin: #C79A8B;
+
+  --border-soft: rgba(255, 255, 255, 0.08);
+  --shadow-pill: 0 2px 12px rgba(0, 0, 0, 0.28);
+  --shadow-floating: 0 8px 28px rgba(0, 0, 0, 0.42);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background-color: var(--bg-outer);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, select, input, textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Centered Mobile-First App Viewport on Desktop, Edge-to-Edge on Mobile */
+.viewport-wrap {
+  height: 100dvh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+
+.app-frame {
+  width: 100%;
+  max-width: 520px;
+  height: 100dvh;
+  background-color: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  transition: background-color var(--transition-smooth);
+}
+
+@media (min-width: 600px) {
+  .viewport-wrap {
+    padding: 16px;
+  }
+
+  .app-frame {
+    height: calc(100dvh - 32px);
+    max-height: 880px;
+    min-height: 0;
+    border-radius: 32px;
+    box-shadow: 0 18px 50px rgba(20, 20, 24, 0.1), 0 1px 3px rgba(20, 20, 24, 0.06);
+    border: 1px solid var(--border-soft);
+  }
+
+  .app-frame.is-wide {
+    max-width: 780px;
+  }
+}
+
+/* ==========================================================================
+   TOP NAVIGATION BAR (Adapts between Home "Hai chiều" & Active "VI ⇄ ZH")
+   ========================================================================== */
+.top-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 10px;
+  gap: 12px;
+  z-index: 10;
+}
+
+.nav-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.circle-pill-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background-color: var(--bg-pill);
+  box-shadow: var(--shadow-pill);
+  display: inline-grid;
+  place-items: center;
+  color: var(--ink-primary);
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.circle-pill-btn:hover {
+  transform: translateY(-1px);
+}
+
+.circle-pill-btn:active {
+  transform: scale(0.95);
+}
+
+.home-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+/* Compact Center Pair Capsule (Active Session Mode: "VI  ⇄  ZH") */
+.compact-pair-pill {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background-color: var(--bg-pill);
+  box-shadow: var(--shadow-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.88rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.pair-code-btn {
+  padding: 4px 7px;
+  border-radius: 8px;
+  color: var(--ink-secondary);
+  font-weight: 650;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+  position: relative;
+}
+
+.pair-code-btn.is-listening-lang {
+  color: var(--ink-primary);
+}
+
+.pair-code-btn.is-listening-lang::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 12px;
+  height: 2.5px;
+  border-radius: 2px;
+  background-color: var(--ink-coral);
+  transition: width var(--transition-fast);
+}
+
+.compact-pair-pill.is-dual-listening .compact-swap-btn {
+  color: var(--ink-coral);
+}
+
+.compact-swap-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  color: var(--ink-primary);
+  transition: transform var(--transition-fast);
+}
+
+.compact-swap-btn:hover {
+  transform: scale(1.1);
+}
+
+/* Right Action Capsule (Sparkle Pinyin Toggle + Settings Sliders) */
+.right-action-pill {
+  height: 44px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background-color: var(--bg-pill);
+  box-shadow: var(--shadow-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pill-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  color: var(--ink-primary);
+  transition: background-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.pill-icon-btn:hover {
+  background-color: var(--bg-active-tab);
+}
+
+.pill-icon-btn.sparkle-btn {
+  color: var(--ink-coral);
+}
+
+.pill-icon-btn.sparkle-btn.is-off {
+  color: var(--ink-tertiary);
+  opacity: 0.65;
+}
+
+/* ==========================================================================
+   FULL LANGUAGE PILL BAR (Home Screen: [ Tiếng Trung (Giản thể) ] ⇄ [ Tiếng Việt ])
+   ========================================================================== */
+.lang-selector-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 20px 12px;
+}
+
+.lang-pill-box {
+  height: 46px;
+  border-radius: 999px;
+  background-color: var(--bg-pill);
+  box-shadow: var(--shadow-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  position: relative;
+  transition: box-shadow var(--transition-fast), transform var(--transition-fast);
+}
+
+.lang-pill-box:focus-within {
+  box-shadow: 0 0 0 2px var(--ink-coral), var(--shadow-pill);
+}
+
+.lang-pill-select {
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  text-align: center;
+  text-align-last: center;
+  font-size: 0.92rem;
+  font-weight: 560;
+  color: var(--ink-primary);
+  cursor: pointer;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.swap-mid-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ink-primary);
+  transition: transform var(--transition-smooth), background-color var(--transition-fast);
+}
+
+.swap-mid-btn:hover {
+  background-color: var(--bg-muted-circle);
+}
+
+.swap-mid-btn:active {
+  transform: rotate(180deg);
+}
+
+/* ==========================================================================
+   HOME IDLE STATE (Mascot Illustration + "Dịch trực tiếp" + Orange Mic)
+   ========================================================================== */
+.home-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 24px 10px;
+  text-align: center;
+}
+
+.mascot-wrap {
+  width: 180px;
+  height: 162px;
+  margin-bottom: 12px;
+  display: grid;
+  place-items: center;
+  animation: gentleFloat 4s ease-in-out infinite;
+}
+
+@keyframes gentleFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+.home-heading {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  letter-spacing: -0.01em;
+}
+
+.home-desc {
+  margin: 0;
+  max-width: 330px;
+  font-size: 0.87rem;
+  line-height: 1.52;
+  color: var(--ink-secondary);
+}
+
+.home-quick-chips {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+  max-width: 400px;
+}
+
+.mini-sample-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: var(--bg-pill);
+  box-shadow: var(--shadow-pill);
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+  transition: color var(--transition-fast), transform var(--transition-fast);
+}
+
+.mini-sample-pill:hover {
+  color: var(--ink-coral-strong);
+  transform: translateY(-1px);
+}
+
+/* Bottom Home Controls (Big Orange Mic + "Chạm để bắt đầu") */
+.home-bottom {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 20px 36px;
+  gap: 10px;
+}
+
+.mic-launch-ring {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background-color: var(--bg-pill);
+  box-shadow: var(--shadow-mic);
+  display: grid;
+  place-items: center;
+  transition: transform var(--transition-smooth), box-shadow var(--transition-smooth);
+}
+
+.mic-launch-ring:hover {
+  transform: scale(1.05);
+}
+
+.mic-launch-ring:active {
+  transform: scale(0.96);
+}
+
+.mic-launch-core {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, var(--accent-orange-start), var(--accent-orange-end));
+  color: #FFFFFF;
+  display: grid;
+  place-items: center;
+}
+
+.mic-caption-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+}
+
+.text-start-link {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-coral);
+  padding: 3px 9px;
+  border-radius: 999px;
+  background-color: var(--bg-pill);
+  box-shadow: var(--shadow-pill);
+}
+
+.text-start-link:hover {
+  color: var(--ink-coral-strong);
+}
+
+/* ==========================================================================
+   ACTIVE STREAM VIEW (Matches Screenshots 1 & 2: Clean Bilingual Transcript!)
+   ========================================================================== */
+.stream-stage {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 24px 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  scroll-behavior: smooth;
+}
+
+.utterance-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  animation: fadeSlideUp 200ms ease-out;
+}
+
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.utterance-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.81rem;
+  font-weight: 550;
+  color: var(--ink-secondary);
+}
+
+.utterance-meta-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.utterance-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.65;
+  transition: opacity var(--transition-fast);
+}
+
+.utterance-item:hover .utterance-actions {
+  opacity: 1;
+}
+
+.mini-icon-action {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  color: var(--ink-secondary);
+  font-size: 0.78rem;
+}
+
+.mini-icon-action:hover {
+  background-color: var(--bg-muted-circle);
+  color: var(--ink-primary);
+}
+
+.utterance-original {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.45;
+  font-weight: 460;
+  color: var(--ink-primary);
+  word-break: break-word;
+}
+
+.utterance-translated {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.45;
+  font-weight: 480;
+  color: var(--ink-coral);
+  word-break: break-word;
+}
+
+.app-frame.font-large .utterance-original,
+.app-frame.font-large .utterance-translated {
+  font-size: 1.32rem;
+}
+
+.utterance-pinyin {
+  margin: 1px 0 0;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  color: var(--ink-pinyin);
+}
+
+.utterance-item.is-interim {
+  opacity: 0.82;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background-color: var(--bg-pill);
+  border: 1px dashed var(--ink-coral);
+}
+
+.utterance-dir-badge {
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: var(--ink-coral-strong);
+  background-color: var(--bg-active-tab);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.utterance-latency {
+  font-size: 0.72rem;
+  color: var(--ink-tertiary);
+}
+
+.ai-progress-wrap {
+  background-color: var(--bg-pill);
+  box-shadow: var(--shadow-pill);
+  border-radius: 16px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ai-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.ai-progress-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background-color: var(--bg-muted-circle);
+  overflow: hidden;
+}
+
+.ai-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-orange-start), var(--accent-orange-end));
+  transition: width 120ms linear;
+}
+
+/* Live Listening Indicator Row ("ılı Đang lắng nghe...") */
+.listening-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-secondary);
+  font-size: 1.02rem;
+  padding: 4px 0;
+}
+
+.wave-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 18px;
+}
+
+.wave-bars span {
+  display: block;
+  width: 2.5px;
+  border-radius: 2px;
+  background-color: var(--ink-secondary);
+  animation: waveBounce 1.1s ease-in-out infinite;
+}
+
+.wave-bars span:nth-child(1) { height: 7px; animation-delay: 0s; }
+.wave-bars span:nth-child(2) { height: 15px; animation-delay: 0.15s; }
+.wave-bars span:nth-child(3) { height: 10px; animation-delay: 0.3s; }
+.wave-bars span:nth-child(4) { height: 16px; animation-delay: 0.45s; }
+.wave-bars span:nth-child(5) { height: 8px; animation-delay: 0.6s; }
+
+.listening-row.is-paused .wave-bars span {
+  animation: none;
+  height: 6px;
+  opacity: 0.45;
+}
+
+@keyframes waveBounce {
+  0%, 100% { transform: scaleY(0.55); }
+  50% { transform: scaleY(1.15); }
+}
+
+/* ==========================================================================
+   BOTTOM FLOATING CONTROL DOCK (Matches Screenshots 1 & 2!)
+   [ 🔊/🔇 | ⏸ | ⏹ (Red) ]   +   ( Keyboard / Quick Assistant Circle )
+   ========================================================================== */
+.session-dock-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px 20px 22px;
+  background: linear-gradient(to top, var(--bg-app) 68%, rgba(248, 247, 244, 0));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  z-index: 15;
+}
+
+[data-theme="dark"] .session-dock-wrap {
+  background: linear-gradient(to top, var(--bg-app) 68%, rgba(22, 23, 27, 0));
+}
+
+/* Slide-up Quick Keyboard Composer inside Active Session */
+.quick-composer {
+  width: 100%;
+  background-color: var(--bg-pill);
+  box-shadow: var(--shadow-floating);
+  border-radius: 20px;
+  padding: 8px 10px 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border-soft);
+}
+
+.quick-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 0.95rem;
+  color: var(--ink-primary);
+  padding: 6px 0;
+}
+
+.quick-input::placeholder {
+  color: var(--ink-tertiary);
+}
+
+.quick-send-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: linear-gradient(145deg, var(--accent-orange-start), var(--accent-orange-end));
+  color: #FFFFFF;
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.dock-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.control-capsule {
+  height: 62px;
+  padding: 0 12px 0 18px;
+  border-radius: 999px;
+  background-color: var(--bg-pill);
+  box-shadow: var(--shadow-floating);
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.dock-mute-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ink-primary);
+}
+
+.dock-pause-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background-color: var(--bg-muted-circle);
+  color: var(--ink-primary);
+  display: grid;
+  place-items: center;
+  transition: transform var(--transition-fast);
+}
+
+.dock-pause-btn:active {
+  transform: scale(0.94);
+}
+
+.dock-stop-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background-color: var(--accent-stop-red);
+  color: #FFFFFF;
+  display: grid;
+  place-items: center;
+  transition: transform var(--transition-fast);
+}
+
+.dock-stop-btn:active {
+  transform: scale(0.94);
+}
+
+.stop-square {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  background-color: #FFFFFF;
+}
+
+.assistant-fab {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background-color: var(--bg-pill);
+  box-shadow: var(--shadow-floating);
+  display: grid;
+  place-items: center;
+  transition: transform var(--transition-fast);
+}
+
+.assistant-fab:hover {
+  transform: scale(1.05);
+}
+
+.assistant-fab.is-active {
+  box-shadow: 0 0 0 2px var(--ink-coral), var(--shadow-floating);
+}
+
+/* ==========================================================================
+   DRAWER & SETTINGS BOTTOM SHEET
+   ========================================================================== */
+.overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: var(--bg-backdrop);
+  z-index: 30;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.bottom-sheet {
+  width: 100%;
+  background-color: var(--bg-sheet);
+  border-radius: 26px 26px 0 0;
+  padding: 18px 22px 28px;
+  box-shadow: var(--shadow-floating);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 82%;
+  overflow-y: auto;
+}
+
+.sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 2px;
+  background-color: var(--bg-muted-circle);
+  margin: 0 auto 2px;
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sheet-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.setting-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setting-label strong {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.setting-label span {
+  font-size: 0.78rem;
+  color: var(--ink-secondary);
+}
+
+.pill-segment {
+  display: inline-flex;
+  background-color: var(--bg-app);
+  padding: 3px;
+  border-radius: 999px;
+  gap: 2px;
+}
+
+.pill-segment button {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.pill-segment button.is-on {
+  background-color: var(--bg-pill);
+  color: var(--ink-coral-strong);
+  box-shadow: var(--shadow-pill);
+}
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.menu-action-item {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-color: var(--bg-app);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.9rem;
+  font-weight: 560;
+  transition: background-color var(--transition-fast);
+}
+
+.menu-action-item:hover {
+  background-color: var(--bg-muted-circle);
+}
+
+/* Toast */
+.toast-pill {
+  position: absolute;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-6px);
+  padding: 7px 15px;
+  border-radius: 999px;
+  background-color: var(--ink-primary);
+  color: var(--bg-pill);
+  font-size: 0.78rem;
+  font-weight: 560;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+  z-index: 40;
+  white-space: nowrap;
+}
+
+.toast-pill.is-shown {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+</style>
+</head>
+<body>
+  <div class="viewport-wrap">
+    <div id="app-frame" class="app-frame">
+
+      <!-- ================================================================
+           TOP HEADER BAR (Home "Hai chiều" & Active "VI ⇄ ZH")
+           ================================================================ -->
+      <header class="top-nav">
+        <div class="nav-left">
+          <button id="btn-menu" class="circle-pill-btn" type="button" aria-label="Mở menu tùy chọn" title="Menu &amp; Cặp ngôn ngữ nhanh">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7" />
+              <line x1="4" y1="12" x2="16" y2="12" />
+              <line x1="4" y1="17" x2="12" y2="17" />
+            </svg>
+          </button>
+          <h1 id="home-title" class="home-title">Hai chiều</h1>
+        </div>
+
+        <!-- Compact Center Pair Pill (Active Stream Screen: both VI & ZH active together) -->
+        <div id="compact-pair-pill" class="compact-pair-pill is-dual-listening" hidden>
+          <button id="btn-code-left" class="pair-code-btn is-listening-lang" type="button" title="Đang nghe song song 2 ngôn ngữ — nhấn để chỉ định hoặc mở lại nghe kép">VI</button>
+          <button id="btn-compact-swap" class="compact-swap-btn" type="button" title="Đổi chiều cặp ngôn ngữ" aria-label="Đổi chiều ngôn ngữ">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 10h14l-4-4" />
+              <path d="M17 14H3l4 4" />
+            </svg>
+          </button>
+          <button id="btn-code-right" class="pair-code-btn is-listening-lang" type="button" title="Đang nghe song song 2 ngôn ngữ — nhấn để chỉ định hoặc mở lại nghe kép">ZH</button>
+        </div>
+
+        <!-- Right Capsule: Sparkle (Pinyin / Romaji Toggle) + Settings Sliders -->
+        <div class="right-action-pill">
+          <button id="btn-pinyin-sparkle" class="pill-icon-btn sparkle-btn" type="button" title="Bật / Tắt phiên âm (Pinyin · Romaji · Hàn)" aria-label="Bật tắt phiên âm">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 3 9.2 8.2 4 10l5.2 1.8L11 17l1.8-5.2L18 10l-5.2-1.8L11 3Z" />
+              <path d="M18.5 16v4" />
+              <path d="M16.5 18h4" />
+            </svg>
+          </button>
+          <button id="btn-settings" class="pill-icon-btn" type="button" title="Cài đặt hiển thị &amp; giọng đọc" aria-label="Cài đặt">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="4" y1="6" x2="20" y2="6" />
+              <line x1="8" y1="4" x2="8" y2="8" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="16" y1="10" x2="16" y2="14" />
+              <line x1="4" y1="18" x2="20" y2="18" />
+              <line x1="10" y1="16" x2="10" y2="20" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- ================================================================
+           FULL LANGUAGE SELECTOR ROW (Shown on Home & Subtitle Views)
+           ================================================================ -->
+      <section id="lang-selector-row" class="lang-selector-row" aria-label="Chọn hai ngôn ngữ dịch trực tiếp">
+        <div class="lang-pill-box">
+          <select id="select-lang-a" class="lang-pill-select" aria-label="Ngôn ngữ thứ nhất">
+            <option value="zh-Hans" selected>Tiếng Trung (Giản thể)</option>
+            <option value="zh-Hant">Tiếng Trung (Phồn thể)</option>
+            <option value="ja">Tiếng Nhật</option>
+            <option value="ko">Tiếng Hàn</option>
+            <option value="vi">Tiếng Việt</option>
+            <option value="en">Tiếng Anh</option>
+          </select>
+        </div>
+
+        <button id="btn-home-swap" class="swap-mid-btn" type="button" title="Đổi chiều hai ngôn ngữ" aria-label="Đổi chiều hai ngôn ngữ">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 10h14l-4-4" />
+            <path d="M17 14H3l4 4" />
+          </svg>
+        </button>
+
+        <div class="lang-pill-box">
+          <select id="select-lang-b" class="lang-pill-select" aria-label="Ngôn ngữ thứ hai">
+            <option value="vi" selected>Tiếng Việt</option>
+            <option value="en">Tiếng Anh</option>
+            <option value="zh-Hans">Tiếng Trung (Giản thể)</option>
+            <option value="zh-Hant">Tiếng Trung (Phồn thể)</option>
+            <option value="ja">Tiếng Nhật</option>
+            <option value="ko">Tiếng Hàn</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SCREEN 1: HOME READY STAGE ("Dịch trực tiếp" + Mascot + Mic)
+           ================================================================ -->
+      <main id="screen-home" class="home-stage">
+        <div class="mascot-wrap" aria-hidden="true">
+          <!-- Custom Crisp Vector Mascot with Headphones, Phone & Speech Bubbles (文 / Aa) -->
+          <svg width="184" height="164" viewBox="0 0 220 196" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- Soft curved bidirectional orbit arrows -->
+            <path d="M52 108C40 132 56 154 88 156" stroke="#F5DFAD" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M83 151L90 156L82 160" stroke="#F5DFAD" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M168 96C180 68 164 42 124 40" stroke="#F5DFAD" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M129 35L122 40L129 45" stroke="#F5DFAD" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+            <!-- Top-left speech bubble: 文 -->
+            <ellipse cx="64" cy="48" rx="22" ry="18" fill="#F99639"/>
+            <path d="M68 64L74 71L77 62" fill="#F99639"/>
+            <text x="64" y="54" text-anchor="middle" fill="#FFFFFF" font-size="18" font-weight="700" font-family="sans-serif">文</text>
+
+            <!-- Cute star-ears character body -->
+            <path d="M77 74C75 61 86 58 95 66L110 56L125 66C134 58 145 61 143 74C152 86 153 108 143 124C135 136 125 140 110 140C95 140 85 136 77 124C67 108 68 86 77 74Z" fill="url(#mascotGrad)"/>
+            <!-- Little feet -->
+            <rect x="93" y="136" width="11" height="16" rx="5.5" fill="#F15B32"/>
+            <ellipse cx="97" cy="151" rx="7.5" ry="4.5" fill="#F15B32"/>
+            <rect x="116" y="136" width="11" height="16" rx="5.5" fill="#F15B32"/>
+            <ellipse cx="122" cy="151" rx="7.5" ry="4.5" fill="#F15B32"/>
+
+            <!-- Translucent visor glasses -->
+            <rect x="76" y="83" width="68" height="31" rx="15.5" fill="#FFE6D4" fill-opacity="0.65" stroke="#FFD6BA" stroke-width="2"/>
+            <!-- Happy eyes & smile -->
+            <path d="M93 99C94.5 93 101.5 93 103 99" stroke="#3B231A" stroke-width="2.8" stroke-linecap="round"/>
+            <path d="M117 99C118.5 93 125.5 93 127 99" stroke="#3B231A" stroke-width="2.8" stroke-linecap="round"/>
+            <path d="M105 107C107 111 113 111 115 107" fill="#7A2E1D"/>
+
+            <!-- Headphones left & right -->
+            <ellipse cx="70" cy="102" rx="9" ry="13" fill="#FFF3E0" stroke="#F59B42" stroke-width="2.5"/>
+            <circle cx="68" cy="102" r="4" fill="#F58233"/>
+            <ellipse cx="150" cy="102" rx="8" ry="12" fill="#FFF3E0" stroke="#F59B42" stroke-width="2.5"/>
+
+            <!-- Character holding dark smartphone -->
+            <g transform="rotate(11 124 126)">
+              <rect x="111" y="110" width="24" height="33" rx="5" fill="#32353E"/>
+              <path d="M117 126H129" stroke="#7E8596" stroke-width="2" stroke-linecap="round"/>
+              <path d="M120 123V129" stroke="#7E8596" stroke-width="2" stroke-linecap="round"/>
+              <path d="M124 121V131" stroke="#7E8596" stroke-width="2" stroke-linecap="round"/>
+            </g>
+            <!-- Cute hands holding phone -->
+            <ellipse cx="106" cy="127" rx="8" ry="5.5" fill="#F05A30"/>
+            <ellipse cx="136" cy="125" rx="7" ry="5.5" fill="#F05A30"/>
+
+            <!-- Excitement rays -->
+            <line x1="145" y1="56" x2="148" y2="48" stroke="#F26739" stroke-width="2.6" stroke-linecap="round"/>
+            <line x1="152" y1="63" x2="159" y2="58" stroke="#F26739" stroke-width="2.6" stroke-linecap="round"/>
+
+            <!-- Bottom-right speech bubble: Aa -->
+            <ellipse cx="166" cy="108" rx="18" ry="15" fill="#F57931"/>
+            <path d="M153 117L147 122L156 121" fill="#F57931"/>
+            <text x="166" y="113" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="700" font-family="sans-serif">Aa</text>
+
+            <defs>
+              <linearGradient id="mascotGrad" x1="110" y1="56" x2="110" y2="142" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FF9848"/>
+                <stop offset="1" stop-color="#F15F36"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <h2 class="home-heading">Dịch trực tiếp</h2>
+        <p class="home-desc">
+          Chọn hai ngôn ngữ để dịch hai chiều theo thời gian thực bằng giọng nói hoặc gõ trực tiếp.
+        </p>
+
+        <div class="home-quick-chips">
+          <button id="btn-demo-vi-zh" class="mini-sample-pill" type="button">
+            ✨ Mẫu Việt ⇄ Trung
+          </button>
+          <button id="btn-demo-vi-ja" class="mini-sample-pill" type="button">
+            ✨ Mẫu Việt ⇄ Nhật
+          </button>
+          <button id="btn-demo-vi-ko" class="mini-sample-pill" type="button">
+            ✨ Mẫu Việt ⇄ Hàn
+          </button>
+          <button id="btn-demo-vi-en" class="mini-sample-pill" type="button">
+            ✨ Mẫu Việt ⇄ Anh
+          </button>
+        </div>
+      </main>
+
+      <!-- ================================================================
+           SCREEN 2: ACTIVE LIVE 2-WAY STREAM (Matches Screenshots 1 & 2!)
+           ================================================================ -->
+      <main id="screen-stream" class="stream-stage" hidden>
+        <div id="utterance-list" style="display: flex; flex-direction: column; gap: 22px;"></div>
+
+        <div id="ai-progress-wrap" class="ai-progress-wrap" hidden>
+          <div class="ai-progress-row">
+            <span id="ai-progress-text">Đang tải AI nhận diện song ngữ...</span>
+            <span id="ai-progress-pct">0%</span>
+          </div>
+          <div class="ai-progress-track">
+            <div id="ai-progress-fill" class="ai-progress-fill"></div>
+          </div>
+        </div>
+
+        <!-- Live Listening Indicator ("ılı Đang lắng nghe...") -->
+        <div id="listening-row" class="listening-row">
+          <div class="wave-bars" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <span id="listening-text">Đang lắng nghe...</span>
+        </div>
+      </main>
+
+      <!-- ================================================================
+           HOME BOTTOM LAUNCH CONTROLS (Big Orange Mic Button)
+           ================================================================ -->
+      <footer id="home-bottom" class="home-bottom">
+        <div id="mic-launch-group" style="display:flex; flex-direction:column; align-items:center; gap:10px;">
+          <button id="btn-start-mic" class="mic-launch-ring" type="button" aria-label="Chạm để bắt đầu dịch trực tiếp">
+            <span class="mic-launch-core">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="22"/>
+              </svg>
+            </span>
+          </button>
+          <div class="mic-caption-row">
+            <span>Chạm để bắt đầu</span>
+            <button id="btn-start-keyboard" class="text-start-link" type="button">hoặc Gõ chữ ⌨️</button>
+          </div>
+        </div>
+      </footer>
+
+      <!-- ================================================================
+           ACTIVE SESSION FLOATING DOCK (Matches Screenshots 1 & 2!)
+           ================================================================ -->
+      <div id="session-dock" class="session-dock-wrap" hidden>
+        <!-- Quick Keyboard Input Composer (Type any pair — auto-detects direction!) -->
+        <form id="quick-composer" class="quick-composer">
+          <input
+            id="quick-input"
+            class="quick-input"
+            type="text"
+            placeholder="Nhập Việt / Anh / Trung / Nhật / Hàn để dịch 2 chiều..."
+            autocomplete="off"
+          />
+          <button class="quick-send-btn" type="submit">Dịch</button>
+        </form>
+
+        <div class="dock-controls-row">
+          <div class="control-capsule">
+            <!-- Speaker Auto-Readout Toggle -->
+            <button id="btn-dock-mute" class="dock-mute-btn" type="button" title="Bật / Tắt tự động đọc to bản dịch" aria-label="Bật tắt âm thanh">
+              <svg id="icon-speaker-off" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/>
+                <line x1="22" y1="9" x2="16" y2="15"/>
+                <line x1="16" y1="9" x2="22" y2="15"/>
+              </svg>
+              <svg id="icon-speaker-on" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" hidden>
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/>
+                <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+                <path d="M18.8 5.5a9.5 9.5 0 0 1 0 13"/>
+              </svg>
+            </button>
+
+            <!-- Pause / Resume Live Listening -->
+            <button id="btn-dock-pause" class="dock-pause-btn" type="button" title="Tạm dừng / Tiếp tục nghe" aria-label="Tạm dừng hoặc tiếp tục">
+              <svg id="icon-pause" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="5" width="4" height="14" rx="1.5"/>
+                <rect x="14" y="5" width="4" height="14" rx="1.5"/>
+              </svg>
+              <svg id="icon-resume" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" hidden>
+                <polygon points="7 5 19 12 7 19 7 5"/>
+              </svg>
+            </button>
+
+            <!-- Red Stop Button -->
+            <button id="btn-dock-stop" class="dock-stop-btn" type="button" title="Kết thúc phiên và về màn hình chính" aria-label="Dừng phiên dịch">
+              <span class="stop-square"></span>
+            </button>
+          </div>
+
+          <!-- Right Floating Orange Mascot / Keyboard Toggle Button -->
+          <button id="btn-toggle-keyboard" class="assistant-fab is-active" type="button" title="Ẩn / Hiện khung gõ bàn phím nhanh" aria-label="Bàn phím nhập nhanh">
+            <svg width="26" height="26" viewBox="0 0 36 36" fill="none">
+              <path d="M18 5L22.5 9.5L28 8.5L27.5 14.5L31 19L27 23.5L25 28L18 29.5L11 28L9 23.5L5 19L8.5 14.5L8 8.5L13.5 9.5L18 5Z" fill="url(#fabGrad)"/>
+              <circle cx="18" cy="18" r="6.5" fill="#FFFFFF"/>
+              <line x1="16" y1="16.5" x2="16" y2="19.5" stroke="#EE5A36" stroke-width="2" stroke-linecap="round"/>
+              <line x1="20" y1="16.5" x2="20" y2="19.5" stroke="#EE5A36" stroke-width="2" stroke-linecap="round"/>
+              <defs>
+                <linearGradient id="fabGrad" x1="18" y1="5" x2="18" y2="30" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FF8C3B"/>
+                  <stop offset="1" stop-color="#EB5038"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- ================================================================
+           MENU BOTTOM SHEET (☰)
+           ================================================================ -->
+      <div id="menu-backdrop" class="overlay-backdrop" hidden>
+        <div class="bottom-sheet" role="dialog" aria-label="Menu cặp ngôn ngữ và tiện ích">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h2>Cặp ngôn ngữ &amp; Phiên dịch</h2>
+            <button id="btn-close-menu" class="mini-icon-action" type="button" aria-label="Đóng">✕</button>
+          </div>
+
+          <div class="menu-list">
+            <button class="menu-action-item quick-pair-item" type="button" data-a="vi" data-b="zh-Hans">
+              <span>🇻🇳 Tiếng Việt ⇄ 🇨🇳 Tiếng Trung (Giản thể)</span>
+              <span>VI ⇄ ZH</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="vi" data-b="ja">
+              <span>🇻🇳 Tiếng Việt ⇄ 🇯🇵 Tiếng Nhật</span>
+              <span>VI ⇄ JA</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="vi" data-b="ko">
+              <span>🇻🇳 Tiếng Việt ⇄ 🇰🇷 Tiếng Hàn</span>
+              <span>VI ⇄ KO</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="vi" data-b="en">
+              <span>🇻🇳 Tiếng Việt ⇄ 🇬🇧 Tiếng Anh</span>
+              <span>VI ⇄ EN</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="en" data-b="zh-Hans">
+              <span>🇬🇧 Tiếng Anh ⇄ 🇨🇳 Tiếng Trung (Giản thể)</span>
+              <span>EN ⇄ ZH</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="en" data-b="ja">
+              <span>🇬🇧 Tiếng Anh ⇄ 🇯🇵 Tiếng Nhật</span>
+              <span>EN ⇄ JA</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="en" data-b="ko">
+              <span>🇬🇧 Tiếng Anh ⇄ 🇰🇷 Tiếng Hàn</span>
+              <span>EN ⇄ KO</span>
+            </button>
+            <button id="btn-menu-sample" class="menu-action-item" type="button">
+              <span>✨ Chèn hội thoại mẫu 2 chiều (Việt ⇄ Trung)</span>
+              <span>Thử ngay</span>
+            </button>
+            <button id="btn-menu-copy-all" class="menu-action-item" type="button">
+              <span>📋 Sao chép toàn bộ bản ghi hội thoại</span>
+              <span>Copy</span>
+            </button>
+            <button id="btn-menu-clear-all" class="menu-action-item" type="button">
+              <span>🗑️ Xóa sạch hội thoại hiện tại</span>
+              <span>Xóa</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================
+           SETTINGS BOTTOM SHEET (Sliders Icon)
+           ================================================================ -->
+      <div id="settings-backdrop" class="overlay-backdrop" hidden>
+        <div class="bottom-sheet" role="dialog" aria-label="Cài đặt ứng dụng">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h2>Cài đặt ứng dụng</h2>
+            <button id="btn-close-settings" class="mini-icon-action" type="button" aria-label="Đóng">✕</button>
+          </div>
+
+          <div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Nhận diện giọng nói</strong>
+                <span>Kết hợp Cloud &amp; AI nghe rõ cả 2 chiều tự động</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-rec-dual" class="is-on" type="button">Song ngữ</button>
+                <button id="set-rec-browser" type="button">Google Chuẩn</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Mô hình AI song ngữ</strong>
+                <span>Whisper Small rõ dấu tiếng Việt &amp; Trung/Nhật/Hàn</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-model-small" class="is-on" type="button">Chính xác cao</button>
+                <button id="set-model-base" type="button">Nhẹ</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Phiên âm (Pinyin / Romaji / Hàn)</strong>
+                <span>Hiển thị cách đọc cho tiếng Trung, Nhật, Hàn</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-py-on" class="is-on" type="button">Bật</button>
+                <button id="set-py-off" type="button">Tắt</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Hệ chữ Tiếng Trung</strong>
+                <span>Áp dụng cho dịch và nhận diện</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-zh-hans" class="is-on" type="button">Giản thể</button>
+                <button id="set-zh-hant" type="button">Phồn thể</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Cỡ chữ hội thoại</strong>
+                <span>Tăng kích thước chữ để dễ nhìn từ xa</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-font-normal" class="is-on" type="button">Vừa</button>
+                <button id="set-font-large" type="button">Lớn</button>
+              </div>
+            </div>
+
+            <div class="setting-row" style="border-bottom:none;">
+              <div class="setting-label">
+                <strong>Giao diện nền</strong>
+                <span>Nền kem dịu mắt hoặc chế độ ban đêm</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-theme-light" class="is-on" type="button">Kem sáng</button>
+                <button id="set-theme-dark" type="button">Tối</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toast Feedback Pill -->
+      <div id="toast-pill" class="toast-pill" role="status" aria-live="polite"></div>
+
+    </div>
+  </div>
+
+  <script>window.__HC_INLINE_WORKER_SRC = "import {\n  AutoProcessor,\n  AutoTokenizer,\n  WhisperForConditionalGeneration,\n  Tensor,\n  env\n} from \"https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js\";\n\nenv.allowLocalModels = false;\nenv.useBrowserCache = true;\nif (env.backends && env.backends.onnx && env.backends.onnx.wasm) {\n  env.backends.onnx.wasm.simd = true;\n}\n\nconst MODEL_MAP = {\n  small: \"onnx-community/whisper-small\",\n  base: \"onnx-community/whisper-base\"\n};\n\nconst HALLUCINATION_RE = /^(thank you( for watching| very much)?[.! ]*|thanks for watching[.! ]*|subtitles by.*|amara\\.org.*|h\u00e3y \u0111\u0103ng k\u00fd k\u00eanh.*|c\u1ea3m \u01a1n c\u00e1c b\u1ea1n \u0111\u00e3 theo d\u00f5i.*|h\u1eb9n g\u1eb7p l\u1ea1i c\u00e1c b\u1ea1n.*|\u3054\u8996\u8074\u3042\u308a\u304c\u3068\u3046\u3054\u3056\u3044\u307e\u3057\u305f.*|\u30c1\u30e3\u30f3\u30cd\u30eb\u767b\u9332.*|\u5b57\u5e55.*|\uc2dc\uccad\ud574\\s*\uc8fc\uc154\uc11c\\s*\uac10\uc0ac\ud569\ub2c8\ub2e4.*|\uad6c\ub3c5\uacfc\\s*\uc88b\uc544\uc694.*|\u8bf7\u4e0d\u541d\u70b9\u8d5e.*|\u8b1d\u8b1d\u89c0\u770b.*|\\[music\\]|\\[applause\\]|\\(nh\u1ea1c\\)|\\(\u97f3\u697d\\)|\u266a+)$/i;\n\nlet currentModelKey = null;\nlet loadSeq = 0;\nlet loadPromise = null;\nlet loaded = null;\nlet loadedDevice = \"wasm\";\n\nlet pendingPartial = null;\nconst finalQueue = [];\nlet processing = false;\nlet lastProgressSent = 0;\n\nasync function detectWebGPU() {\n  try {\n    if (!self.navigator || !self.navigator.gpu) return false;\n    const adapter = await self.navigator.gpu.requestAdapter();\n    return Boolean(adapter);\n  } catch (_) {\n    return false;\n  }\n}\n\nfunction makeProgressCallback(modelKey, seq) {\n  return (info) => {\n    if (seq !== loadSeq) return;\n    const now = performance.now();\n    const isDone = info.status === \"done\" || info.status === \"ready\";\n    if (!isDone && now - lastProgressSent < 80) return;\n    lastProgressSent = now;\n    self.postMessage({\n      type: \"progress\",\n      modelKey,\n      status: info.status || \"progress\",\n      file: info.file || \"\",\n      progress: typeof info.progress === \"number\" ? Math.round(info.progress) : null,\n      loaded: info.loaded || 0,\n      total: info.total || 0\n    });\n  };\n}\n\nasync function loadWhisper(modelKey = \"small\") {\n  const normalizedKey = MODEL_MAP[modelKey] ? modelKey : \"small\";\n  if (loaded && currentModelKey === normalizedKey) {\n    return loaded;\n  }\n  if (loadPromise && currentModelKey === normalizedKey) {\n    return loadPromise;\n  }\n\n  const seq = ++loadSeq;\n  currentModelKey = normalizedKey;\n  const modelId = MODEL_MAP[normalizedKey];\n  const progress_callback = makeProgressCallback(normalizedKey, seq);\n\n  loadPromise = (async () => {\n    loaded = null;\n    self.postMessage({ type: \"loading\", modelKey: normalizedKey, modelId });\n\n    const [tokenizer, processor] = await Promise.all([\n      AutoTokenizer.from_pretrained(modelId, { progress_callback }),\n      AutoProcessor.from_pretrained(modelId, { progress_callback })\n    ]);\n\n    let model = null;\n    let device = \"wasm\";\n\n    const hasWebGPU = await detectWebGPU();\n    if (hasWebGPU) {\n      try {\n        model = await WhisperForConditionalGeneration.from_pretrained(modelId, {\n          device: \"webgpu\",\n          dtype: {\n            encoder_model: normalizedKey === \"small\" ? \"fp16\" : \"fp32\",\n            decoder_model_merged: \"q4\"\n          },\n          progress_callback\n        });\n        device = \"webgpu\";\n      } catch (_) {\n        try {\n          model = await WhisperForConditionalGeneration.from_pretrained(modelId, {\n            device: \"webgpu\",\n            dtype: {\n              encoder_model: \"fp32\",\n              decoder_model_merged: \"q4\"\n            },\n            progress_callback\n          });\n          device = \"webgpu\";\n        } catch (_2) {\n          model = null;\n        }\n      }\n    }\n\n    if (!model) {\n      // On WASM CPU: q8 encoder + q4 merged decoder delivers 2x faster decoding on whisper-small with full accuracy\n      model = await WhisperForConditionalGeneration.from_pretrained(modelId, {\n        device: \"wasm\",\n        dtype: {\n          encoder_model: \"q8\",\n          decoder_model_merged: \"q4\"\n        },\n        progress_callback\n      });\n      device = \"wasm\";\n    }\n\n    if (seq !== loadSeq) {\n      return loaded || { tokenizer, processor, model };\n    }\n\n    loaded = { tokenizer, processor, model };\n    loadedDevice = device;\n    self.postMessage({\n      type: \"ready\",\n      modelKey: normalizedKey,\n      modelId,\n      device: loadedDevice\n    });\n    return loaded;\n  })();\n\n  try {\n    return await loadPromise;\n  } catch (err) {\n    if (seq === loadSeq) {\n      loadPromise = null;\n      currentModelKey = null;\n      loaded = null;\n    }\n    throw err;\n  }\n}\n\nfunction isMeaningfulTranscript(text) {\n  if (!text) return false;\n  const cleaned = text.trim();\n  if (!cleaned) return false;\n  if (/^[\\s.,!?\u2026\\-_~'\"()\\[\\]\u3010\u3011\u300c\u300d\u30fb\u3002\u3001\uff01\uff1f]+$/.test(cleaned)) return false;\n  if (HALLUCINATION_RE.test(cleaned)) return false;\n  // Reject extreme character/word repetition loops\n  if (/(.{3,})\\1{4,}/i.test(cleaned)) return false;\n  return true;\n}\n\nasync function transcribeAudio(job) {\n  const {\n    id,\n    audio,\n    pairCodes,\n    modelKey,\n    isPartial,\n    hintCloudLang,\n    skipDecodeIfLangMatches\n  } = job;\n  const t0 = performance.now();\n  const { tokenizer, processor, model } = await loadWhisper(modelKey || currentModelKey || \"small\");\n\n  // Drop WASM partials so CPU never stalls final utterance decoding\n  if (isPartial && loadedDevice !== \"webgpu\") {\n    self.postMessage({\n      type: \"result\",\n      id,\n      text: \"\",\n      detectedLang: hintCloudLang || (pairCodes && pairCodes[0]) || \"vi\",\n      langScores: {},\n      isPartial: true,\n      elapsedMs: 0,\n      device: loadedDevice\n    });\n    return;\n  }\n\n  const gc = model.generation_config;\n  const uniquePair = Array.from(\n    new Set(\n      (Array.isArray(pairCodes) && pairCodes.length ? pairCodes : [\"vi\", \"en\"])\n        .map((c) => String(c || \"\").toLowerCase().trim())\n        .filter((c) => Boolean(gc.lang_to_id[`<|${c}|>`]))\n    )\n  );\n  if (!uniquePair.length) {\n    uniquePair.push(\"vi\", \"en\");\n  }\n\n  const audioArr = audio instanceof Float32Array ? audio : new Float32Array(audio);\n  const inputs = await processor(audioArr);\n\n  const prep = await model._prepare_encoder_decoder_kwargs_for_generation({\n    inputs_tensor: inputs.input_features,\n    model_inputs: { ...inputs },\n    model_input_name: \"input_features\",\n    generation_config: gc\n  });\n\n  let bestLang = uniquePair[0];\n  const langScores = {};\n\n  if (uniquePair.length >= 2) {\n    const sotTensor = new Tensor(\n      \"int64\",\n      BigInt64Array.from([BigInt(gc.decoder_start_token_id)]),\n      [1, 1]\n    );\n    const fwd = await model._call({\n      ...prep,\n      decoder_input_ids: sotTensor\n    });\n    const logits = fwd.logits.data;\n    let bestScore = -Infinity;\n    for (const code of uniquePair) {\n      const tokId = gc.lang_to_id[`<|${code}|>`];\n      const score = typeof tokId === \"number\" ? logits[tokId] : -Infinity;\n      langScores[code] = Number(score.toFixed(2));\n      if (score > bestScore) {\n        bestScore = score;\n        bestLang = code;\n      }\n    }\n\n    // Fast Acoustic Verification Path:\n    // If browser Cloud SpeechRecognition already captured a high-confidence transcript in hintCloudLang,\n    // and Whisper's acoustic language-ID agrees (or the alternative language isn't ahead by >= 1.35 logits),\n    // skip the 50-step autoregressive decode and keep the ultra-accurate Cloud transcript!\n    if (\n      skipDecodeIfLangMatches &&\n      hintCloudLang &&\n      typeof langScores[hintCloudLang] === \"number\"\n    ) {\n      const hintScore = langScores[hintCloudLang];\n      if (bestLang === hintCloudLang || bestScore - hintScore < 1.35) {\n        self.postMessage({\n          type: \"verified\",\n          id,\n          detectedLang: hintCloudLang,\n          langScores,\n          elapsedMs: Math.round(performance.now() - t0),\n          device: loadedDevice\n        });\n        return;\n      }\n    }\n  } else {\n    langScores[bestLang] = 0;\n  }\n\n  const out = await model.generate({\n    ...prep,\n    language: bestLang,\n    task: \"transcribe\",\n    max_new_tokens: isPartial ? 48 : 112,\n    no_repeat_ngram_size: 3\n  });\n\n  const rawText = tokenizer.batch_decode(out, { skip_special_tokens: true })[0] || \"\";\n  const text = rawText.replace(/\\s+/g, \" \").trim();\n  const elapsedMs = Math.round(performance.now() - t0);\n\n  self.postMessage({\n    type: \"result\",\n    id,\n    text: isMeaningfulTranscript(text) ? text : \"\",\n    detectedLang: bestLang,\n    langScores,\n    isPartial: Boolean(isPartial),\n    elapsedMs,\n    device: loadedDevice\n  });\n}\n\nasync function pumpQueue() {\n  if (processing) return;\n  processing = true;\n  try {\n    while (finalQueue.length > 0 || pendingPartial !== null) {\n      let job = null;\n      if (finalQueue.length > 0) {\n        job = finalQueue.shift();\n      } else {\n        job = pendingPartial;\n        pendingPartial = null;\n      }\n      if (!job) continue;\n      try {\n        await transcribeAudio(job);\n      } catch (err) {\n        self.postMessage({\n          type: \"error\",\n          id: job.id,\n          isPartial: Boolean(job.isPartial),\n          message: err && err.message ? err.message : String(err)\n        });\n      }\n    }\n  } finally {\n    processing = false;\n  }\n}\n\nself.addEventListener(\"message\", (event) => {\n  const msg = event.data || {};\n  if (msg.type === \"preload\") {\n    const requested = MODEL_MAP[msg.modelKey] ? msg.modelKey : \"small\";\n    if (loaded && currentModelKey === requested) {\n      self.postMessage({\n        type: \"ready\",\n        modelKey: requested,\n        modelId: MODEL_MAP[requested],\n        device: loadedDevice\n      });\n      return;\n    }\n    loadWhisper(requested).catch((err) => {\n      self.postMessage({\n        type: \"error\",\n        id: msg.id || null,\n        message: err && err.message ? err.message : String(err)\n      });\n    });\n    return;\n  }\n\n  if (msg.type === \"transcribe\") {\n    if (msg.isPartial) {\n      pendingPartial = msg;\n    } else {\n      pendingPartial = null;\n      // Keep final queue bounded to latest 3 utterances so backlog never builds up\n      while (finalQueue.length >= 3) {\n        const dropped = finalQueue.shift();\n        if (dropped) {\n          self.postMessage({\n            type: \"result\",\n            id: dropped.id,\n            text: \"\",\n            detectedLang: \"vi\",\n            langScores: {},\n            isPartial: false,\n            elapsedMs: 0,\n            device: loadedDevice\n          });\n        }\n      }\n      finalQueue.push(msg);\n    }\n    pumpQueue();\n  }\n});\n";</script>
+  <script>
+/* ==========================================================================
+   Hai Chiều — Live Bidirectional Translator Web App (VI ⇄ EN ⇄ ZH ⇄ JA ⇄ KO)
+   Hybrid Cloud + Whisper-Small Dual-Language Speech Engine + Parallel GTX
+   ========================================================================== */
+
+(function () {
+  "use strict";
+
+  const LANGS = {
+    "vi": {
+      code: "VI",
+      whisper: "vi",
+      gtx: "vi",
+      name: "Tiếng Việt",
+      shortName: "Tiếng Việt",
+      speech: "vi-VN",
+      hasRoman: false
+    },
+    "en": {
+      code: "EN",
+      whisper: "en",
+      gtx: "en",
+      name: "Tiếng Anh",
+      shortName: "Tiếng Anh",
+      speech: "en-US",
+      hasRoman: false
+    },
+    "zh-Hans": {
+      code: "ZH",
+      whisper: "zh",
+      gtx: "zh-CN",
+      name: "Tiếng Trung (Giản thể)",
+      shortName: "Tiếng Trung",
+      speech: "zh-CN",
+      hasRoman: true
+    },
+    "zh-Hant": {
+      code: "ZH",
+      whisper: "zh",
+      gtx: "zh-TW",
+      name: "Tiếng Trung (Phồn thể)",
+      shortName: "Tiếng Trung (Phồn)",
+      speech: "zh-TW",
+      hasRoman: true
+    },
+    "ja": {
+      code: "JA",
+      whisper: "ja",
+      gtx: "ja",
+      name: "Tiếng Nhật",
+      shortName: "Tiếng Nhật",
+      speech: "ja-JP",
+      hasRoman: true
+    },
+    "ko": {
+      code: "KO",
+      whisper: "ko",
+      gtx: "ko",
+      name: "Tiếng Hàn",
+      shortName: "Tiếng Hàn",
+      speech: "ko-KR",
+      hasRoman: true
+    }
+  };
+
+  // Offline / Sandboxed Fallback Dictionary + Character Pinyin
+  const OFFLINE_PHRASES = [
+    {
+      vi: "xin chào bạn, khỏe không?",
+      en: "Hello, how are you?",
+      zhS: "你好，你好吗？",
+      zhT: "你好，你好嗎？",
+      py: "Nǐ hǎo, nǐ hǎo ma?",
+      ja: "こんにちは、お元気ですか？",
+      jaRm: "Kon'nichiwa, o-genki desu ka?",
+      ko: "안녕하세요, 잘 지내세요?",
+      koRm: "Annyeonghaseyo, jal jinaeseyo?"
+    },
+    {
+      vi: "ờ, ngày mai bạn có bận gì không?",
+      en: "Um, are you busy tomorrow?",
+      zhS: "呃，你明天有什么事吗？",
+      zhT: "呃，你明天有什麼事嗎？",
+      py: "È, nǐ míngtiān yǒu shénme shì ma?",
+      ja: "あの、明日は忙しいですか？",
+      jaRm: "Ano, ashita wa isogashii desu ka?",
+      ko: "저기, 내일 바쁘세요?",
+      koRm: "Jeogi, naeil bappeuseyo?"
+    },
+    {
+      vi: "bạn là ai?",
+      en: "Who are you?",
+      zhS: "你是哪个人？",
+      zhT: "你是哪個人？",
+      py: "Nǐ shì nǎge rén?",
+      ja: "あなたはどなたですか？",
+      jaRm: "Anata wa donata desu ka?",
+      ko: "누구세요?",
+      koRm: "Nuguseyo?"
+    },
+    {
+      vi: "xin chào, rất vui được gặp bạn",
+      en: "Hello, nice to meet you",
+      zhS: "你好，很高兴认识你",
+      zhT: "你好，很高興認識你",
+      py: "Nǐ hǎo, hěn gāoxìng rènshi nǐ",
+      ja: "こんにちは、初めまして",
+      jaRm: "Kon'nichiwa, hajimemashite",
+      ko: "안녕하세요, 만나서 반가워요",
+      koRm: "Annyeonghaseyo, mannaseo bangawoyo"
+    },
+    {
+      vi: "ngày mai chúng ta họp lúc 9 giờ sáng nhé",
+      en: "Let's meet tomorrow at 9 AM",
+      zhS: "明天上午9点我们开会吧",
+      zhT: "明天上午9點我們開會吧",
+      py: "Míngtiān shàngwǔ 9 diǎn wǒmen kāihuì ba",
+      ja: "明日の午前9時に会議しましょう",
+      jaRm: "Ashita no gozen 9-ji ni kaigi shimashou",
+      ko: "내일 오전 9시에 회의합시다",
+      koRm: "Naeil ojeon 9-sie hoeuihapsida"
+    },
+    {
+      vi: "xin chào",
+      en: "Hello",
+      zhS: "你好",
+      zhT: "你好",
+      py: "Nǐ hǎo",
+      ja: "こんにちは",
+      jaRm: "Kon'nichiwa",
+      ko: "안녕하세요",
+      koRm: "Annyeonghaseyo"
+    },
+    {
+      vi: "cảm ơn bạn rất nhiều",
+      en: "Thank you very much",
+      zhS: "非常感谢你",
+      zhT: "非常感謝你",
+      py: "Fēicháng gǎnxiè nǐ",
+      ja: "どうもありがとうございます",
+      jaRm: "Doumo arigatou gozaimasu",
+      ko: "정말 감사합니다",
+      koRm: "Jeongmal gamsahamnida"
+    },
+    {
+      vi: "cảm ơn",
+      en: "Thank you",
+      zhS: "谢谢",
+      zhT: "謝謝",
+      py: "Xièxie",
+      ja: "ありがとうございます",
+      jaRm: "Arigatou gozaimasu",
+      ko: "감사합니다",
+      koRm: "Gamsahamnida"
+    },
+    {
+      vi: "không có gì",
+      en: "You're welcome",
+      zhS: "不客气",
+      zhT: "不客氣",
+      py: "Bù kèqi",
+      ja: "どういたしまして",
+      jaRm: "Douitashimashite",
+      ko: "천만에요",
+      koRm: "Cheonmaneyo"
+    },
+    {
+      vi: "xin lỗi",
+      en: "Excuse me / Sorry",
+      zhS: "对不起",
+      zhT: "對不起",
+      py: "Duìbuqǐ",
+      ja: "すみません",
+      jaRm: "Sumimasen",
+      ko: "죄송합니다",
+      koRm: "Joesonghamnida"
+    },
+    {
+      vi: "tạm biệt",
+      en: "Goodbye",
+      zhS: "再见",
+      zhT: "再見",
+      py: "Zàijiàn",
+      ja: "さようなら",
+      jaRm: "Sayounara",
+      ko: "안녕히 가세요",
+      koRm: "Annyeonghi gaseyo"
+    },
+    {
+      vi: "cái này giá bao nhiêu?",
+      en: "How much is this?",
+      zhS: "这个多少钱？",
+      zhT: "這個多少錢？",
+      py: "Zhège duōshao qián?",
+      ja: "これはいくらですか？",
+      jaRm: "Kore wa ikura desu ka?",
+      ko: "이것은 얼마예요?",
+      koRm: "Igeoseun eolmayeyo?"
+    },
+    {
+      vi: "tôi không hiểu",
+      en: "I don't understand",
+      zhS: "我听不懂",
+      zhT: "我聽不懂",
+      py: "Wǒ tīng bù dǒng",
+      ja: "分かりません",
+      jaRm: "Wakarimasen",
+      ko: "잘 모르겠어요",
+      koRm: "Jal moreugesseoyo"
+    },
+    {
+      vi: "xin hãy nói chậm hơn",
+      en: "Please speak more slowly",
+      zhS: "请说慢一点",
+      zhT: "請說慢一點",
+      py: "Qǐng shuō màn yīdiǎn",
+      ja: "もう少しゆっくり話してください",
+      jaRm: "Mou sukoshi yukkuri hanashite kudasai",
+      ko: "조금 더 천천히 말해 주세요",
+      koRm: "Jogeum deo cheoncheonhi malhae juseyo"
+    },
+    {
+      vi: "sân bay ở đâu?",
+      en: "Where is the airport?",
+      zhS: "机场在哪里？",
+      zhT: "機場在哪裡？",
+      py: "Jīchǎng zài nǎlǐ?",
+      ja: "空港はどこですか？",
+      jaRm: "Kuukou wa doko desu ka?",
+      ko: "공항이 어디에 있나요?",
+      koRm: "Gonghangi eodie innayo?"
+    },
+    {
+      vi: "tôi đi ga tokyo, đi tàu nào thì tiện nhất?",
+      en: "I'm going to Tokyo Station, which train is best?",
+      zhS: "我去东京站，坐哪趟电车最方便？",
+      zhT: "我去東京站，坐哪趟電車最方便？",
+      py: "Wǒ qù Dōngjīng zhàn, zuò nǎ tàng diànchē zuì fāngbiàn?",
+      ja: "東京駅に行きたいのですが、どの電車が一番便利ですか？",
+      jaRm: "Toukyou-eki ni ikitai no desu ga, dono densha ga ichiban benri desu ka?",
+      ko: "도쿄역에 가려고 하는데 어떤 열차가 가장 편한가요?",
+      koRm: "Dokyoyeoge garyeogo haneunde eotteon yeolchaga gajang pyeonhangayo?"
+    },
+    {
+      vi: "lịch họp hôm nay bắt đầu lúc mấy giờ?",
+      en: "What time does today's meeting start?",
+      zhS: "今天的会议几点开始？",
+      zhT: "今天的會議幾點開始？",
+      py: "Jīntiān de huìyì jǐ diǎn kāishǐ?",
+      ja: "今日の会議は何時からですか？",
+      jaRm: "Kyou no kaigi wa nan-ji kara desu ka?",
+      ko: "오늘 회의는 몇 시에 시작하나요?",
+      koRm: "Oneul hoeuineun myeot sie sijakanayo?"
+    }
+  ];
+
+  const CHAR_PY = {
+    "你":"nǐ","您":"nín","好":"hǎo","我":"wǒ","们":"men","們":"men","他":"tā","她":"tā","的":"de","是":"shì","不":"bù","在":"zài",
+    "有":"yǒu","这":"zhè","這":"zhè","个":"gè","個":"gè","人":"rén","哪":"nǎ","呃":"è","事":"shì","中":"zhōng","国":"guó","國":"guó",
+    "文":"wén","越":"yuè","南":"nán","语":"yǔ","語":"yǔ","英":"yīng","明":"míng","天":"tiān","今":"jīn","早":"zǎo","上":"shàng",
+    "下":"xià","午":"wǔ","晚":"wǎn","点":"diǎn","點":"diǎn","开":"kāi","開":"kāi","会":"huì","會":"huì","见":"jiàn","見":"jiàn",
+    "谢":"xiè","謝":"xiè","请":"qǐng","請":"qǐng","问":"wèn","問":"wèn","多":"duō","少":"shǎo","钱":"qián","錢":"qián","很":"hěn",
+    "高":"gāo","兴":"xìng","興":"xìng","认":"rèn","認":"rèn","识":"shi","識":"shi","公":"gōng","司":"sī","合":"hé","作":"zuò",
+    "同":"tóng","河":"hé","内":"nèi","內":"nèi","货":"huò","貨":"huò","物":"wù","什":"shén","么":"me","麼":"me","时":"shí","時":"shí",
+    "候":"hòu","可":"kě","以":"yǐ","发":"fā","發":"fā","往":"wǎng","吗":"ma","嗎":"ma","吧":"ba","去":"qù","来":"lái","來":"lái"
+  };
+
+  function fallbackPinyin(str) {
+    if (!/[\u4e00-\u9fff]/.test(str)) return "";
+    const out = [];
+    for (const ch of str) out.push(CHAR_PY[ch] || ch);
+    return out.join(" ").replace(/\s+([，。？！,.?!])/g, "$1").replace(/\s{2,}/g, " ").trim();
+  }
+
+  function offlineLookup(text, src, tgt) {
+    const norm = text.trim().toLowerCase().replace(/[.!?。！？]+$/g, "").trim();
+    const pick = (e, c) => {
+      if (c === "vi") return e.vi.charAt(0).toUpperCase() + e.vi.slice(1);
+      if (c === "en") return e.en;
+      if (c === "ja") return e.ja;
+      if (c === "ko") return e.ko;
+      if (c === "zh-Hant") return e.zhT;
+      return e.zhS;
+    };
+    const pickRm = (e, c) => {
+      if (!c) return "";
+      if (c === "ja") return e.jaRm || "";
+      if (c === "ko") return e.koRm || "";
+      if (c.startsWith("zh")) return e.py || "";
+      return "";
+    };
+
+    for (const e of OFFLINE_PHRASES) {
+      const pool = [e.vi, e.en, e.zhS, e.zhT, e.ja, e.ko]
+        .filter(Boolean)
+        .map((s) => s.toLowerCase().replace(/[.!?。！？]+$/g, "").trim());
+      if (pool.includes(norm)) {
+        const outText = pick(e, tgt);
+        const sRm = pickRm(e, src);
+        const tRm = pickRm(e, tgt);
+        return {
+          text: outText,
+          tRoman: tRm,
+          sRoman: sRm,
+          pinyin: tRm || sRm,
+          detectedLang: src
+        };
+      }
+    }
+
+    let out = text;
+    for (const e of OFFLINE_PHRASES) {
+      const key = pick(e, src);
+      if (!key || key.length < 2) continue;
+      const rx = new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+      if (rx.test(out)) out = out.replace(rx, pick(e, tgt));
+    }
+    const fallbackRm = tgt.startsWith("zh") ? fallbackPinyin(out) : "";
+    const fallbackSrcRm = src.startsWith("zh") ? fallbackPinyin(text) : "";
+    return {
+      text: out,
+      tRoman: fallbackRm,
+      sRoman: fallbackSrcRm,
+      pinyin: fallbackRm || fallbackSrcRm,
+      detectedLang: src
+    };
+  }
+
+  // ========================================================================
+  // HIGH-SPEED PARALLEL TRANSLATION ENGINE + LRU CACHE
+  // ========================================================================
+  const CACHE_STORAGE_KEY = "hc_tx_cache_v3";
+  const CACHE_MAX = 1000;
+  const cache = new Map();
+
+  try {
+    const saved = sessionStorage.getItem(CACHE_STORAGE_KEY);
+    if (saved) {
+      const entries = JSON.parse(saved);
+      if (Array.isArray(entries)) {
+        for (const [k, v] of entries) cache.set(k, v);
+      }
+    }
+  } catch (_) {}
+
+  let cacheSaveTimer = null;
+  function setCache(key, val) {
+    if (cache.has(key)) cache.delete(key);
+    cache.set(key, val);
+    while (cache.size > CACHE_MAX) {
+      const firstKey = cache.keys().next().value;
+      cache.delete(firstKey);
+    }
+    clearTimeout(cacheSaveTimer);
+    cacheSaveTimer = setTimeout(() => {
+      try {
+        sessionStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(Array.from(cache.entries()).slice(-200)));
+      } catch (_) {}
+    }, 300);
+  }
+
+  async function fetchGtx(text, sl, tl, signal) {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&dt=rm&q=${encodeURIComponent(text)}`;
+    const res = await fetch(url, { method: "GET", signal });
+    if (!res.ok) throw new Error(`gtx ${res.status}`);
+    const data = await res.json();
+    let translated = "";
+    const tRms = [];
+    const sRms = [];
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      for (const seg of data[0]) {
+        if (!Array.isArray(seg)) continue;
+        if (typeof seg[0] === "string") {
+          translated += seg[0];
+        } else if (seg[0] === null && seg[1] === null) {
+          if (typeof seg[2] === "string" && seg[2].trim()) tRms.push(seg[2].trim());
+          if (typeof seg[3] === "string" && seg[3].trim()) sRms.push(seg[3].trim());
+        }
+      }
+    }
+    if (!translated.trim()) throw new Error("empty gtx");
+    return {
+      text: translated.trim(),
+      tRoman: tRms.join(" ").trim(),
+      sRoman: sRms.join(" ").trim(),
+      detectedLang: typeof data[2] === "string" ? data[2] : sl
+    };
+  }
+
+  async function fetchClients5(text, sl, tl, signal) {
+    const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(text)}`;
+    const res = await fetch(url, { method: "GET", signal });
+    if (!res.ok) throw new Error(`clients5 ${res.status}`);
+    const data = await res.json();
+    let translated = "";
+    let detected = sl;
+    if (Array.isArray(data) && data.length > 0) {
+      if (typeof data[0] === "string") {
+        translated = data[0];
+      } else if (Array.isArray(data[0]) && typeof data[0][0] === "string") {
+        translated = data[0][0];
+        if (typeof data[0][1] === "string") detected = data[0][1];
+      }
+    }
+    if (!translated.trim()) throw new Error("empty clients5");
+    return {
+      text: translated.trim(),
+      tRoman: "",
+      sRoman: "",
+      detectedLang: detected
+    };
+  }
+
+  function buildTranslationResult(raw, text, srcCode, tgtCode) {
+    const tRoman = raw.tRoman || (tgtCode.startsWith("zh") ? fallbackPinyin(raw.text) : "");
+    const sRoman = raw.sRoman || (srcCode.startsWith("zh") ? fallbackPinyin(text) : "");
+    const pinyin = LANGS[tgtCode]?.hasRoman
+      ? tRoman
+      : (LANGS[srcCode]?.hasRoman ? sRoman : "");
+    return {
+      text: raw.text,
+      tRoman,
+      sRoman,
+      pinyin,
+      detectedLang: raw.detectedLang || ""
+    };
+  }
+
+  async function translatePair(text, srcCode, tgtCode, signalOrOpts) {
+    const opts = signalOrOpts && typeof signalOrOpts === "object" && "aborted" in signalOrOpts
+      ? { signal: signalOrOpts }
+      : (signalOrOpts || {});
+    const { signal, onFastText } = opts;
+
+    const clean = text.trim();
+    if (!clean) {
+      return { text: "", tRoman: "", sRoman: "", pinyin: "", detectedLang: "" };
+    }
+
+    const sl = LANGS[srcCode]?.gtx || "auto";
+    const tl = LANGS[tgtCode]?.gtx || "vi";
+    const key = `${sl}|${tl}|${clean}`;
+    if (cache.has(key)) {
+      const hit = cache.get(key);
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit;
+    }
+
+    const needsRoman = state.showPinyin && Boolean(LANGS[srcCode]?.hasRoman || LANGS[tgtCode]?.hasRoman);
+
+    // Tier 1: Race Google GTX and Clients5 concurrently
+    try {
+      const gtxCtrl = new AbortController();
+      const c5Ctrl = new AbortController();
+      const onOuterAbort = () => {
+        gtxCtrl.abort();
+        c5Ctrl.abort();
+      };
+      if (signal) {
+        if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+        signal.addEventListener("abort", onOuterAbort, { once: true });
+      }
+
+      try {
+        const pGtx = fetchGtx(clean, sl, tl, gtxCtrl.signal);
+        const pC5 = fetchClients5(clean, sl, tl, c5Ctrl.signal);
+
+        if (!needsRoman) {
+          const winner = await Promise.any([pGtx, pC5]);
+          if (winner === undefined) throw new Error("race empty");
+          gtxCtrl.abort();
+          c5Ctrl.abort();
+          const out = buildTranslationResult(winner, clean, srcCode, tgtCode);
+          setCache(key, out);
+          return out;
+        }
+
+        let c5Fast = null;
+        const pC5Wrapped = pC5.then((r) => {
+          c5Fast = r;
+          if (onFastText && r.text) onFastText(r.text);
+          return r;
+        });
+
+        try {
+          const first = await Promise.any([
+            pGtx.then((r) => ({ src: "gtx", val: r })),
+            pC5Wrapped.then((r) => ({ src: "c5", val: r }))
+          ]);
+
+          if (first.src === "gtx") {
+            c5Ctrl.abort();
+            const out = buildTranslationResult(first.val, clean, srcCode, tgtCode);
+            setCache(key, out);
+            return out;
+          }
+
+          const timedGtx = await Promise.race([
+            pGtx.then((r) => r).catch(() => null),
+            new Promise((resolve) => setTimeout(() => resolve(null), 1200))
+          ]);
+          if (signal && signal.aborted) {
+            throw new DOMException("Aborted", "AbortError");
+          }
+          if (timedGtx) {
+            const out = buildTranslationResult(timedGtx, clean, srcCode, tgtCode);
+            setCache(key, out);
+            return out;
+          }
+          gtxCtrl.abort();
+          const out = buildTranslationResult(c5Fast, clean, srcCode, tgtCode);
+          setCache(key, out);
+          return out;
+        } catch (aggErr) {
+          if (signal && signal.aborted) {
+            throw new DOMException("Aborted", "AbortError");
+          }
+          if (c5Fast) {
+            const out = buildTranslationResult(c5Fast, clean, srcCode, tgtCode);
+            setCache(key, out);
+            return out;
+          }
+          throw aggErr;
+        }
+      } finally {
+        if (signal) signal.removeEventListener("abort", onOuterAbort);
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") throw err;
+    }
+
+    // Tier 2: Optional local /api/translate fallback on localhost dev environments
+    if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+      try {
+        const res = await fetch("/api/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: clean, source_lang: srcCode, target_langs: [tgtCode] }),
+          signal
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const item = data.translations?.[tgtCode] || { text: "", pinyin: "" };
+          const out = buildTranslationResult(
+            {
+              text: item.text,
+              tRoman: tgtCode.startsWith("zh") ? item.pinyin : "",
+              sRoman: data.source_pinyin || ""
+            },
+            clean,
+            srcCode,
+            tgtCode
+          );
+          setCache(key, out);
+          return out;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") throw err;
+      }
+    }
+
+    // Tier 3: Offline dictionary fallback
+    return offlineLookup(clean, srcCode, tgtCode);
+  }
+
+  // ========================================================================
+  // 5-LANGUAGE AUTOMATIC 2-WAY DIRECTION DETECTION (VI · EN · ZH · JA · KO)
+  // ========================================================================
+  const HANGUL_RE = /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/;
+  const KANA_RE = /[\u3040-\u30FF\u31F0-\u31FF\uFF66-\uFF9F]/;
+  const HAN_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
+  const ZH_COMMON_RE = /[你您们這这那没什嗎吗呢吧謝谢請请說说聽听個个們们會会見见這]/;
+  const VI_DIACRITIC_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+  const VI_WORDS_RE = /(?:xin\s+chao|cam\s+on|chung\s+ta|chao\s+ban|ngay\s+mai|bao\s+nhieu|tam\s+biet)|\b(khong|duoc|nhieu|khoe|nguoi|tieng|viet|minh|chao|ngay)\b/i;
+
+  function fam(code) {
+    return code && code.startsWith("zh") ? "zh" : code;
+  }
+
+  function detectDirection(text, langLeft, langRight, audioLangHint) {
+    const fLeft = fam(langLeft);
+    const fRight = fam(langRight);
+
+    const pickSide = (targetFam) => {
+      if (fLeft === targetFam) return { src: langLeft, tgt: langRight, speaker: 1 };
+      if (fRight === targetFam) return { src: langRight, tgt: langLeft, speaker: 2 };
+      return null;
+    };
+
+    // 1. Unambiguous script checks override acoustic ambiguity
+    if (HANGUL_RE.test(text)) {
+      const m = pickSide("ko");
+      if (m) return m;
+    }
+    if (KANA_RE.test(text)) {
+      const m = pickSide("ja");
+      if (m) return m;
+    }
+    if (VI_DIACRITIC_RE.test(text)) {
+      const m = pickSide("vi");
+      if (m) return m;
+    }
+
+    // 2. Acoustic / Whisper language detection hint restricted to pair
+    if (audioLangHint) {
+      const m = pickSide(audioLangHint);
+      if (m) return m;
+    }
+
+    // 3. Pure Han character check (handles ZH, JA Kanji, or ZH⇄JA)
+    const hasHan = HAN_RE.test(text);
+    const hasNonLatin = hasHan || KANA_RE.test(text) || HANGUL_RE.test(text);
+    if (hasHan) {
+      const hasZh = fLeft === "zh" || fRight === "zh";
+      const hasJa = fLeft === "ja" || fRight === "ja";
+      if (hasZh && !hasJa) return pickSide("zh");
+      if (hasJa && !hasZh) return pickSide("ja");
+      if (hasZh && hasJa) {
+        return pickSide(ZH_COMMON_RE.test(text) ? "zh" : "ja");
+      }
+    }
+
+    // 4. Non-Latin vs Latin exclusion
+    const nonLatinSet = new Set(["zh", "ja", "ko"]);
+    const leftNonLatin = nonLatinSet.has(fLeft);
+    const rightNonLatin = nonLatinSet.has(fRight);
+    if (!hasNonLatin) {
+      if (leftNonLatin && !rightNonLatin) return { src: langRight, tgt: langLeft, speaker: 2 };
+      if (rightNonLatin && !leftNonLatin) return { src: langLeft, tgt: langRight, speaker: 1 };
+    }
+
+    // 5. Latin pair (VI ⇄ EN)
+    if (VI_WORDS_RE.test(text)) {
+      const m = pickSide("vi");
+      if (m) return m;
+    } else if (fLeft === "en" || fRight === "en") {
+      const m = pickSide("en");
+      if (m) return m;
+    }
+
+    return { src: langLeft, tgt: langRight, speaker: 1 };
+  }
+
+  // ========================================================================
+  // APP STATE
+  // ========================================================================
+  const savedEngine = localStorage.getItem("hc_rec_engine_v3");
+  const savedModel = localStorage.getItem("hc_whisper_model_v3");
+
+  const state = {
+    screen: "home", // 'home' | 'stream'
+    langA: localStorage.getItem("hc_lang_a") || "zh-Hans",
+    langB: localStorage.getItem("hc_lang_b") || "vi",
+    zhScript: localStorage.getItem("hc_zh_script") || "zh-Hans",
+    listenSide: "BOTH", // 'BOTH' | 'A' | 'B' — defaults to simultaneous 2-way listening
+    cloudActiveSide: "B", // Active Cloud SpeechRecognition side ('B' or 'A'), auto-prioritizes VI & follows detected speaker
+    recEngine: savedEngine === "browser" ? "browser" : "hybrid", // 'hybrid' | 'browser'
+    whisperModel: savedModel === "base" ? "base" : "small", // 'small' (high accuracy) | 'base'
+    whisperStatus: "idle", // 'idle' | 'loading' | 'ready' | 'error'
+    whisperDevice: "wasm",
+    whisperProgress: 0,
+    showPinyin: localStorage.getItem("hc_pinyin") !== "false",
+    autoSpeak: false,
+    isPaused: false,
+    showKeyboard: true,
+    largeFont: localStorage.getItem("hc_font") === "large",
+    theme: localStorage.getItem("hc_theme") || "light",
+    sessionStartedAt: 0,
+    utterances: [],
+    recognition: null,
+    micShouldRun: false
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  const el = {
+    frame: $("app-frame"),
+    homeTitle: $("home-title"),
+    compactPill: $("compact-pair-pill"),
+    btnCodeLeft: $("btn-code-left"),
+    btnCodeRight: $("btn-code-right"),
+    btnCompactSwap: $("btn-compact-swap"),
+    btnSparkle: $("btn-pinyin-sparkle"),
+    btnSettings: $("btn-settings"),
+    btnMenu: $("btn-menu"),
+
+    langRow: $("lang-selector-row"),
+    selA: $("select-lang-a"),
+    selB: $("select-lang-b"),
+    btnHomeSwap: $("btn-home-swap"),
+
+    screenHome: $("screen-home"),
+    screenStream: $("screen-stream"),
+    homeBottom: $("home-bottom"),
+    micLaunchGroup: $("mic-launch-group"),
+    sessionDock: $("session-dock"),
+
+    btnStartMic: $("btn-start-mic"),
+    btnStartKeyboard: $("btn-start-keyboard"),
+    btnDemoViZh: $("btn-demo-vi-zh"),
+    btnDemoViJa: $("btn-demo-vi-ja"),
+    btnDemoViKo: $("btn-demo-vi-ko"),
+    btnDemoViEn: $("btn-demo-vi-en"),
+
+    utteranceList: $("utterance-list"),
+    aiProgressWrap: $("ai-progress-wrap"),
+    aiProgressText: $("ai-progress-text"),
+    aiProgressPct: $("ai-progress-pct"),
+    aiProgressFill: $("ai-progress-fill"),
+    listeningRow: $("listening-row"),
+    listeningText: $("listening-text"),
+
+    quickComposer: $("quick-composer"),
+    quickInput: $("quick-input"),
+    btnDockMute: $("btn-dock-mute"),
+    iconSpeakerOff: $("icon-speaker-off"),
+    iconSpeakerOn: $("icon-speaker-on"),
+    btnDockPause: $("btn-dock-pause"),
+    iconPause: $("icon-pause"),
+    iconResume: $("icon-resume"),
+    btnDockStop: $("btn-dock-stop"),
+    btnToggleKeyboard: $("btn-toggle-keyboard"),
+
+    menuBackdrop: $("menu-backdrop"),
+    btnCloseMenu: $("btn-close-menu"),
+    btnMenuSample: $("btn-menu-sample"),
+    btnMenuCopyAll: $("btn-menu-copy-all"),
+    btnMenuClearAll: $("btn-menu-clear-all"),
+
+    settingsBackdrop: $("settings-backdrop"),
+    btnCloseSettings: $("btn-close-settings"),
+    setRecDual: $("set-rec-dual"),
+    setRecBrowser: $("set-rec-browser"),
+    setModelSmall: $("set-model-small"),
+    setModelBase: $("set-model-base"),
+    setPyOn: $("set-py-on"),
+    setPyOff: $("set-py-off"),
+    setZhHans: $("set-zh-hans"),
+    setZhHant: $("set-zh-hant"),
+    setFontNormal: $("set-font-normal"),
+    setFontLarge: $("set-font-large"),
+    setThemeLight: $("set-theme-light"),
+    setThemeDark: $("set-theme-dark"),
+
+    toast: $("toast-pill")
+  };
+
+  let toastTimer = null;
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add("is-shown");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.toast.classList.remove("is-shown"), 2300);
+  }
+
+  function formatElapsed(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+    const secs = String(totalSec % 60).padStart(2, "0");
+    return `${mins}:${secs}`;
+  }
+
+  function pickPreferredCloudSide() {
+    if (state.listenSide === "B") return "B";
+    if (state.listenSide === "A") return "A";
+    if (fam(state.langB) === "vi") return "B";
+    if (fam(state.langA) === "vi") return "A";
+    return "B";
+  }
+
+  function getActivePairWhisperCodes() {
+    if (state.listenSide === "B") return [LANGS[state.langB].whisper];
+    if (state.listenSide === "A") return [LANGS[state.langA].whisper];
+    return [LANGS[state.langB].whisper, LANGS[state.langA].whisper];
+  }
+
+  // Sync Top & Screen Chrome
+  function syncUI() {
+    if (!LANGS[state.langA]) state.langA = "zh-Hans";
+    if (!LANGS[state.langB]) state.langB = "vi";
+
+    document.documentElement.setAttribute("data-theme", state.theme);
+    el.frame.classList.toggle("font-large", state.largeFont);
+
+    el.selA.value = state.langA;
+    el.selB.value = state.langB;
+
+    const isDual = state.listenSide === "BOTH" && state.recEngine === "hybrid";
+    const activeSingleSide = state.listenSide === "BOTH" ? state.cloudActiveSide : state.listenSide;
+
+    el.btnCodeLeft.textContent = LANGS[state.langB].code;
+    el.btnCodeRight.textContent = LANGS[state.langA].code;
+    el.compactPill.classList.toggle("is-dual-listening", isDual);
+    el.btnCodeLeft.classList.toggle("is-listening-lang", isDual || activeSingleSide === "B");
+    el.btnCodeRight.classList.toggle("is-listening-lang", isDual || activeSingleSide === "A");
+
+    el.btnSparkle.classList.toggle("is-off", !state.showPinyin);
+
+    const isStream = state.screen === "stream";
+    const isHome = state.screen === "home";
+
+    el.homeTitle.hidden = isStream;
+    el.homeTitle.textContent = "Hai chiều";
+    el.compactPill.hidden = !isStream;
+    el.langRow.hidden = isStream;
+
+    el.screenHome.hidden = !isHome;
+    el.screenStream.hidden = !isStream;
+
+    el.homeBottom.hidden = isStream;
+    el.micLaunchGroup.style.display = isHome ? "flex" : "none";
+    el.sessionDock.hidden = !isStream;
+
+    el.quickComposer.hidden = !state.showKeyboard;
+    el.btnToggleKeyboard.classList.toggle("is-active", state.showKeyboard);
+    el.quickInput.placeholder = `Gõ ${LANGS[state.langB].shortName} hoặc ${LANGS[state.langA].shortName} để dịch tức thì...`;
+
+    el.iconSpeakerOff.hidden = state.autoSpeak;
+    el.iconSpeakerOn.hidden = !state.autoSpeak;
+    el.iconPause.hidden = state.isPaused;
+    el.iconResume.hidden = !state.isPaused;
+    el.listeningRow.classList.toggle("is-paused", state.isPaused);
+
+    const showProgress =
+      isStream &&
+      state.recEngine === "hybrid" &&
+      state.listenSide === "BOTH" &&
+      state.micShouldRun &&
+      state.whisperStatus === "loading";
+    el.aiProgressWrap.hidden = !showProgress;
+    if (showProgress) {
+      const hasCloud = Boolean(state.recognition);
+      el.aiProgressText.textContent = hasCloud
+        ? "Đang tải AI nghe chiều thứ 2 (bạn có thể nói ngay)..."
+        : "Đang tải mô hình AI Whisper độ chính xác cao...";
+      el.aiProgressPct.textContent = `${state.whisperProgress}%`;
+      el.aiProgressFill.style.width = `${Math.max(4, state.whisperProgress)}%`;
+    }
+
+    if (state.isPaused) {
+      el.listeningText.textContent = "Đã tạm dừng";
+    } else if (!state.micShouldRun) {
+      el.listeningText.textContent = `Sẵn sàng dịch (${LANGS[state.langB].code} ⇄ ${LANGS[state.langA].code})...`;
+    } else if (isDual) {
+      el.listeningText.textContent = `Đang nghe rõ song ngữ ${LANGS[state.langB].code} ⇄ ${LANGS[state.langA].code}...`;
+    } else {
+      const activeListenLang = activeSingleSide === "B" ? state.langB : state.langA;
+      el.listeningText.textContent = `Đang lắng nghe (${LANGS[activeListenLang].shortName})...`;
+    }
+
+    el.setRecDual.classList.toggle("is-on", state.recEngine === "hybrid");
+    el.setRecBrowser.classList.toggle("is-on", state.recEngine === "browser");
+    if (el.setModelSmall) el.setModelSmall.classList.toggle("is-on", state.whisperModel === "small");
+    el.setModelBase.classList.toggle("is-on", state.whisperModel === "base");
+    el.setPyOn.classList.toggle("is-on", state.showPinyin);
+    el.setPyOff.classList.toggle("is-on", !state.showPinyin);
+    el.setZhHans.classList.toggle("is-on", state.zhScript === "zh-Hans");
+    el.setZhHant.classList.toggle("is-on", state.zhScript === "zh-Hant");
+    el.setFontNormal.classList.toggle("is-on", !state.largeFont);
+    el.setFontLarge.classList.toggle("is-on", state.largeFont);
+    el.setThemeLight.classList.toggle("is-on", state.theme === "light");
+    el.setThemeDark.classList.toggle("is-on", state.theme === "dark");
+
+    document.querySelectorAll(".utterance-pinyin-stream").forEach((node) => {
+      node.hidden = !state.showPinyin || !node.textContent.trim();
+    });
+  }
+
+  // ========================================================================
+  // STREAM SESSION & LIVE UTTERANCE RENDERING (WITH IN-PLACE UPGRADE)
+  // ========================================================================
+  function ensureSessionStarted() {
+    if (!state.sessionStartedAt) {
+      state.sessionStartedAt = Date.now();
+    }
+  }
+
+  let interimCard = null;
+  let interimAbort = null;
+  let lastInterimTransAt = 0;
+
+  function clearInterimCard() {
+    if (interimAbort) {
+      interimAbort.abort();
+      interimAbort = null;
+    }
+    if (interimCard && interimCard.row) {
+      interimCard.row.remove();
+      interimCard = null;
+    }
+  }
+
+  async function updateInterimDraft(rawText, audioLangHint) {
+    const text = rawText.trim();
+    if (!text) return;
+    ensureSessionStarted();
+
+    const dir = detectDirection(text, state.langB, state.langA, audioLangHint);
+    if (!interimCard) {
+      const row = document.createElement("article");
+      row.id = "live-interim-row";
+      row.className = "utterance-item is-interim";
+
+      const meta = document.createElement("div");
+      meta.className = "utterance-meta";
+
+      const metaLeft = document.createElement("span");
+      metaLeft.className = "utterance-meta-left";
+
+      const badge = document.createElement("span");
+      badge.className = "utterance-dir-badge";
+
+      const pOrig = document.createElement("p");
+      pOrig.className = "utterance-original";
+
+      const pTrans = document.createElement("p");
+      pTrans.className = "utterance-translated";
+      pTrans.textContent = "Đang dịch trực tiếp...";
+
+      meta.appendChild(metaLeft);
+      meta.appendChild(badge);
+      row.appendChild(meta);
+      row.appendChild(pOrig);
+      row.appendChild(pTrans);
+      el.utteranceList.appendChild(row);
+      interimCard = { row, metaLeft, badge, pOrig, pTrans, lastText: "" };
+    }
+
+    interimCard.metaLeft.textContent = `Người nói ${dir.speaker} • Đang nói...`;
+    interimCard.badge.textContent = `${LANGS[dir.src].code} → ${LANGS[dir.tgt].code}`;
+    interimCard.pOrig.textContent = text;
+    el.screenStream.scrollTop = el.screenStream.scrollHeight;
+
+    const now = performance.now();
+    if (text === interimCard.lastText && now - lastInterimTransAt < 280) return;
+    if (now - lastInterimTransAt < 260) return;
+
+    lastInterimTransAt = now;
+    interimCard.lastText = text;
+    if (interimAbort) interimAbort.abort();
+    const ctrl = new AbortController();
+    interimAbort = ctrl;
+
+    try {
+      const res = await translatePair(text, dir.src, dir.tgt, {
+        signal: ctrl.signal,
+        onFastText: (fastText) => {
+          if (interimCard && !ctrl.signal.aborted) {
+            interimCard.pTrans.textContent = fastText;
+          }
+        }
+      });
+      if (interimCard && !ctrl.signal.aborted && res.text) {
+        interimCard.pTrans.textContent = res.text;
+        el.screenStream.scrollTop = el.screenStream.scrollHeight;
+      }
+    } catch (_) {}
+  }
+
+  async function addUtterance(rawText, customElapsedStr, metaOpts) {
+    const text = rawText.trim();
+    if (!text) return null;
+    ensureSessionStarted();
+    clearInterimCard();
+
+    const opts = metaOpts || {};
+    const dir = detectDirection(text, state.langB, state.langA, opts.audioLangHint);
+    const timeLabel = customElapsedStr || formatElapsed(Date.now() - state.sessionStartedAt);
+
+    const item = {
+      id: Date.now() + Math.random(),
+      speaker: dir.speaker,
+      time: timeLabel,
+      srcLang: dir.src,
+      tgtLang: dir.tgt,
+      original: text,
+      translated: "Đang dịch...",
+      pinyin: ""
+    };
+    state.utterances.push(item);
+
+    const row = document.createElement("article");
+    row.className = "utterance-item";
+
+    const meta = document.createElement("div");
+    meta.className = "utterance-meta";
+
+    const metaLeft = document.createElement("span");
+    metaLeft.className = "utterance-meta-left";
+
+    const speakerSpan = document.createElement("span");
+    speakerSpan.textContent = `Người nói ${item.speaker} • ${item.time}`;
+
+    const dirBadge = document.createElement("span");
+    dirBadge.className = "utterance-dir-badge";
+    dirBadge.textContent = `${LANGS[item.srcLang].code} → ${LANGS[item.tgtLang].code}`;
+
+    const latSpan = document.createElement("span");
+    latSpan.className = "utterance-latency";
+
+    metaLeft.appendChild(speakerSpan);
+    metaLeft.appendChild(dirBadge);
+    metaLeft.appendChild(latSpan);
+
+    const actions = document.createElement("div");
+    actions.className = "utterance-actions";
+
+    const btnSpeak = document.createElement("button");
+    btnSpeak.type = "button";
+    btnSpeak.className = "mini-icon-action";
+    btnSpeak.title = "Nghe bản dịch";
+    btnSpeak.textContent = "🔊";
+
+    const btnCopy = document.createElement("button");
+    btnCopy.type = "button";
+    btnCopy.className = "mini-icon-action";
+    btnCopy.title = "Sao chép";
+    btnCopy.textContent = "📋";
+
+    btnSpeak.addEventListener("click", () => speakText(item.translated, item.tgtLang));
+    btnCopy.addEventListener("click", () => copyText(`${item.original}\n${item.translated}`));
+
+    actions.appendChild(btnSpeak);
+    actions.appendChild(btnCopy);
+    meta.appendChild(metaLeft);
+    meta.appendChild(actions);
+
+    const pOrig = document.createElement("p");
+    pOrig.className = "utterance-original";
+    pOrig.textContent = item.original;
+
+    const pTrans = document.createElement("p");
+    pTrans.className = "utterance-translated";
+    pTrans.textContent = item.translated;
+
+    const pPy = document.createElement("p");
+    pPy.className = "utterance-pinyin utterance-pinyin-stream";
+    pPy.hidden = true;
+
+    row.appendChild(meta);
+    row.appendChild(pOrig);
+    row.appendChild(pTrans);
+    row.appendChild(pPy);
+    el.utteranceList.appendChild(row);
+    el.screenStream.scrollTop = el.screenStream.scrollHeight;
+
+    let currentTxSeq = 0;
+
+    async function runTranslationForItem() {
+      const seq = ++currentTxSeq;
+      const txStart = performance.now();
+      try {
+        const res = await translatePair(item.original, item.srcLang, item.tgtLang, {
+          onFastText: (fastText) => {
+            if (seq === currentTxSeq) pTrans.textContent = fastText;
+          }
+        });
+        if (seq !== currentTxSeq) return item;
+        const txMs = Math.round(performance.now() - txStart);
+        item.translated = res.text || item.original;
+        item.pinyin = res.pinyin || "";
+
+        pTrans.textContent = item.translated;
+        if (txMs > 0) latSpan.textContent = `${txMs}ms`;
+        if (item.pinyin) {
+          pPy.textContent = item.pinyin;
+          pPy.hidden = !state.showPinyin;
+        } else {
+          pPy.textContent = "";
+          pPy.hidden = true;
+        }
+
+        el.screenStream.scrollTop = el.screenStream.scrollHeight;
+        if (state.autoSpeak && item.translated) {
+          speakText(item.translated, item.tgtLang);
+        }
+      } catch (_) {
+        if (seq === currentTxSeq) {
+          pTrans.textContent = "Không thể dịch câu này.";
+        }
+      }
+      return item;
+    }
+
+    async function updateInPlace(newText, newLangHint) {
+      const cleaned = (newText || "").trim();
+      if (!cleaned) return item;
+      const newDir = detectDirection(cleaned, state.langB, state.langA, newLangHint);
+      item.original = cleaned;
+      item.speaker = newDir.speaker;
+      item.srcLang = newDir.src;
+      item.tgtLang = newDir.tgt;
+      item.translated = "Đang dịch...";
+      item.pinyin = "";
+
+      speakerSpan.textContent = `Người nói ${item.speaker} • ${item.time}`;
+      dirBadge.textContent = `${LANGS[item.srcLang].code} → ${LANGS[item.tgtLang].code}`;
+      pOrig.textContent = item.original;
+      pTrans.textContent = "Đang dịch...";
+      pPy.hidden = true;
+      return runTranslationForItem();
+    }
+
+    if (typeof opts.onHandle === "function") {
+      opts.onHandle({ item, updateInPlace });
+    }
+
+    await runTranslationForItem();
+    return item;
+  }
+
+  // ========================================================================
+  // HYBRID CLOUD + WHISPER-SMALL SPEECH ENGINE & STUDIO 16kHz AUDIO DSP
+  // ========================================================================
+  let whisperWorker = null;
+  let whisperWorkerUrl = null;
+  let whisperLoadedModel = null;
+  let jobCounter = 0;
+  const pendingJobs = new Map();
+  const fileProgressMap = new Map();
+
+  let mediaStream = null;
+  let audioCtx = null;
+  let sourceNode = null;
+  let processorNode = null;
+  let muteGainNode = null;
+  let ttsMuteUntil = 0;
+
+  let concurrentMicSupported = true;
+  let lastCloudCommit = null; // { at, langFam, confidence, handle, replaced }
+
+  function alignCloudSideToDetectedLang(detectedFam) {
+    if (!detectedFam || state.listenSide !== "BOTH") return;
+    const fB = fam(state.langB);
+    const fA = fam(state.langA);
+    const targetSide = detectedFam === fB ? "B" : (detectedFam === fA ? "A" : null);
+    if (!targetSide || targetSide === state.cloudActiveSide) return;
+
+    state.cloudActiveSide = targetSide;
+    if (state.micShouldRun && !state.isPaused && state.recognition && concurrentMicSupported) {
+      // Restart Cloud SpeechRecognition on the newly detected speaker's language
+      try {
+        state.recognition.stop();
+      } catch (_) {}
+    }
+  }
+
+  function ensureWhisperWorker() {
+    if (whisperWorker) return whisperWorker;
+
+    try {
+      if (typeof window.__HC_INLINE_WORKER_SRC === "string" && window.__HC_INLINE_WORKER_SRC.length > 0) {
+        const blob = new Blob([window.__HC_INLINE_WORKER_SRC], { type: "text/javascript" });
+        whisperWorkerUrl = URL.createObjectURL(blob);
+        whisperWorker = new Worker(whisperWorkerUrl, { type: "module" });
+      } else {
+        whisperWorker = new Worker("./whisper-worker.js", { type: "module" });
+      }
+    } catch (err) {
+      state.whisperStatus = "error";
+      syncUI();
+      throw err;
+    }
+
+    whisperWorker.addEventListener("message", (event) => {
+      const msg = event.data || {};
+      if (msg.type === "loading") {
+        state.whisperStatus = "loading";
+        state.whisperProgress = 2;
+        fileProgressMap.clear();
+        syncUI();
+      } else if (msg.type === "progress") {
+        if (msg.file && typeof msg.progress === "number") {
+          fileProgressMap.set(msg.file, msg.progress);
+          const vals = Array.from(fileProgressMap.values());
+          const avg = Math.round(vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length));
+          state.whisperProgress = Math.max(state.whisperProgress, Math.min(99, avg));
+        }
+        if (state.whisperStatus === "loading") syncUI();
+      } else if (msg.type === "ready") {
+        state.whisperStatus = "ready";
+        state.whisperProgress = 100;
+        state.whisperDevice = msg.device || "wasm";
+        whisperLoadedModel = msg.modelKey || state.whisperModel;
+        syncUI();
+        // Activate dual-language 16kHz acoustic capture seamlessly once model is ready
+        if (
+          state.micShouldRun &&
+          !state.isPaused &&
+          state.screen === "stream" &&
+          state.recEngine === "hybrid" &&
+          state.listenSide === "BOTH" &&
+          !mediaStream
+        ) {
+          startWhisperAudioCapture();
+        }
+      } else if (msg.type === "verified") {
+        const meta = pendingJobs.get(msg.id);
+        if (meta) {
+          pendingJobs.delete(msg.id);
+          if (meta.resolve) meta.resolve(msg);
+        }
+      } else if (msg.type === "result") {
+        const meta = pendingJobs.get(msg.id);
+        if (meta) pendingJobs.delete(msg.id);
+
+        if (msg.isPartial) {
+          if (msg.text && state.micShouldRun && !state.isPaused && !state.recognition) {
+            updateInterimDraft(msg.text, msg.detectedLang);
+          }
+          if (meta && meta.resolve) meta.resolve(msg);
+          return;
+        }
+
+        const segStart = meta && meta.segmentStartedAt ? meta.segmentStartedAt : 0;
+        const linked =
+          (meta && meta.linkedCloudCommit) ||
+          (lastCloudCommit && segStart > 0 && lastCloudCommit.at >= segStart - 700 ? lastCloudCommit : null);
+
+        if (!msg.text) {
+          if (meta && meta.resolve) meta.resolve(msg);
+          return;
+        }
+
+        // Coordinate with Cloud SpeechRecognition if both were active during this utterance
+        if (linked && !linked.replaced) {
+          if (linked.langFam === msg.detectedLang && linked.confidence >= 0.55) {
+            // Cloud SpeechRecognition already captured the right language with high accuracy — keep it!
+            if (meta && meta.resolve) meta.resolve({ ...msg, keptCloud: true });
+            return;
+          }
+          // Spoken language differed from Cloud recognizer's active lang (or Cloud had very low confidence):
+          // Upgrade the utterance bubble in-place with Whisper-Small's transcription!
+          linked.replaced = true;
+          clearInterimCard();
+          alignCloudSideToDetectedLang(msg.detectedLang);
+          if (linked.handle && typeof linked.handle.updateInPlace === "function") {
+            linked.handle.updateInPlace(msg.text, msg.detectedLang).then((item) => {
+              if (meta && meta.resolve) meta.resolve({ ...msg, utterance: item, upgradedInPlace: true });
+            });
+            return;
+          }
+        }
+
+        clearInterimCard();
+        alignCloudSideToDetectedLang(msg.detectedLang);
+        addUtterance(msg.text, null, { audioLangHint: msg.detectedLang, asrMs: msg.elapsedMs })
+          .then((item) => {
+            if (meta && meta.resolve) meta.resolve({ ...msg, utterance: item });
+          });
+      } else if (msg.type === "error") {
+        const meta = msg.id ? pendingJobs.get(msg.id) : null;
+        if (meta) {
+          pendingJobs.delete(msg.id);
+          if (meta.reject) meta.reject(new Error(msg.message || "Worker error"));
+        } else {
+          state.whisperStatus = "error";
+          syncUI();
+        }
+      }
+    });
+
+    whisperWorker.addEventListener("error", (err) => {
+      state.whisperStatus = "error";
+      syncUI();
+      for (const [, meta] of pendingJobs) {
+        if (meta.reject) meta.reject(err);
+      }
+      pendingJobs.clear();
+    });
+
+    return whisperWorker;
+  }
+
+  function preloadWhisper(modelKey) {
+    try {
+      const target = modelKey || state.whisperModel;
+      if (state.whisperStatus === "ready" && whisperLoadedModel === target) {
+        return;
+      }
+      const worker = ensureWhisperWorker();
+      state.whisperStatus = "loading";
+      worker.postMessage({ type: "preload", modelKey: target });
+    } catch (_) {}
+  }
+
+  function dispatchAudioToWhisper(float32Audio, jobOpts) {
+    const opts = typeof jobOpts === "boolean" ? { isPartial: jobOpts } : (jobOpts || {});
+    const worker = ensureWhisperWorker();
+    const id = ++jobCounter;
+    const pairCodes = getActivePairWhisperCodes();
+    const copy = new Float32Array(float32Audio);
+    return new Promise((resolve, reject) => {
+      pendingJobs.set(id, {
+        resolve,
+        reject,
+        isPartial: Boolean(opts.isPartial),
+        segmentStartedAt: opts.segmentStartedAt || 0,
+        linkedCloudCommit: opts.linkedCloudCommit || null
+      });
+      worker.postMessage(
+        {
+          type: "transcribe",
+          id,
+          audio: copy,
+          pairCodes,
+          modelKey: state.whisperModel,
+          isPartial: Boolean(opts.isPartial),
+          hintCloudLang: opts.hintCloudLang || null,
+          skipDecodeIfLangMatches: Boolean(opts.skipDecodeIfLangMatches)
+        },
+        [copy.buffer]
+      );
+    });
+  }
+
+  // Anti-aliased boxcar integration resampler (eliminates high-frequency folding distortion from 48kHz/44.1kHz -> 16kHz)
+  function resampleTo16k(input, inputRate) {
+    if (inputRate === 16000) return new Float32Array(input);
+    const ratio = inputRate / 16000;
+    const outLen = Math.max(1, Math.floor(input.length / ratio));
+    const out = new Float32Array(outLen);
+    const inLen = input.length;
+    for (let i = 0; i < outLen; i++) {
+      const start = i * ratio;
+      const end = start + ratio;
+      const i0 = Math.floor(start);
+      const i1 = Math.min(inLen - 1, Math.ceil(end));
+      let sum = 0;
+      let weight = 0;
+      for (let j = i0; j <= i1; j++) {
+        const w = Math.min(end, j + 1) - Math.max(start, j);
+        if (w > 0) {
+          sum += input[j] * w;
+          weight += w;
+        }
+      }
+      out[i] = weight > 0 ? sum / weight : input[Math.min(i0, inLen - 1)];
+    }
+    return out;
+  }
+
+  // DC offset removal + Peak normalization (target 0.85, max 10x gain) + 160ms front/back clean silence pad
+  function prepareSpeechSegment(raw16k) {
+    if (!raw16k || raw16k.length < 1600) return null;
+    const n = raw16k.length;
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += raw16k[i];
+    const mean = sum / n;
+
+    let peak = 0;
+    let sq = 0;
+    for (let i = 0; i < n; i++) {
+      const v = raw16k[i] - mean;
+      const av = Math.abs(v);
+      if (av > peak) peak = av;
+      sq += v * v;
+    }
+    const rms = Math.sqrt(sq / n);
+    if (rms < 0.0045 || peak < 0.012) return null;
+
+    const gain = Math.min(10.0, 0.85 / peak);
+    const pad = 2560; // 160ms at 16kHz so initial plosives & trailing tones never clip
+    const out = new Float32Array(n + pad * 2);
+    for (let i = 0; i < n; i++) {
+      const scaled = (raw16k[i] - mean) * gain;
+      out[pad + i] = scaled > 0.98 ? 0.98 : (scaled < -0.98 ? -0.98 : scaled);
+    }
+    return out;
+  }
+
+  async function startWhisperAudioCapture() {
+    if (mediaStream) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+
+    preloadWhisper(state.whisperModel);
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          // Keep raw tonal clarity unless auto-speak TTS speaker is on
+          echoCancellation: Boolean(state.autoSpeak),
+          noiseSuppression: false,
+          autoGainControl: true
+        }
+      });
+
+      if (!state.micShouldRun || state.isPaused || state.screen !== "stream") {
+        for (const t of stream.getTracks()) {
+          try { t.stop(); } catch (_) {}
+        }
+        return;
+      }
+
+      mediaStream = stream;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      try {
+        audioCtx = new Ctx({ sampleRate: 16000 });
+      } catch (_) {
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume();
+      }
+
+      const bufSize = audioCtx.sampleRate <= 24000 ? 2048 : 4096;
+      sourceNode = audioCtx.createMediaStreamSource(mediaStream);
+      processorNode = audioCtx.createScriptProcessor(bufSize, 1, 1);
+      muteGainNode = audioCtx.createGain();
+      muteGainNode.gain.value = 0;
+
+      const RATE = 16000;
+      const PRE_RING_MAX = Math.round(0.38 * RATE); // 380ms pre-speech buffer
+      const MIN_SPEECH_SAMPLES = Math.round(0.42 * RATE); // 420ms min speech (filters clicks/coughs)
+      const SILENCE_FLUSH_SAMPLES = Math.round(0.76 * RATE); // 760ms natural clause pause tolerance
+      const PARTIAL_INTERVAL_SAMPLES = Math.round(1.5 * RATE);
+      const MAX_SEGMENT_SAMPLES = Math.round(14.0 * RATE); // 14s full sentence capacity
+
+      let ringChunks = [];
+      let ringLength = 0;
+      let speechChunks = [];
+      let speechSamples = 0;
+      let silenceSamples = 0;
+      let samplesSincePartial = 0;
+      let speaking = false;
+      let segmentStartedAt = 0;
+      let noiseFloor = 0.0035;
+      let zeroSignalSamples = 0;
+
+      const flattenChunks = (chunks, maxTail) => {
+        let total = 0;
+        for (const c of chunks) total += c.length;
+        const out = new Float32Array(total);
+        let off = 0;
+        for (const c of chunks) {
+          out.set(c, off);
+          off += c.length;
+        }
+        if (maxTail && out.length > maxTail) {
+          return out.subarray(out.length - maxTail);
+        }
+        return out;
+      };
+
+      const flushSegment = (sendPartialOnly) => {
+        if (!speechSamples) return;
+        if (sendPartialOnly) {
+          if (state.whisperDevice !== "webgpu" || state.recognition) return;
+          const partialBuf = prepareSpeechSegment(flattenChunks(speechChunks, 6 * RATE));
+          if (partialBuf) {
+            dispatchAudioToWhisper(partialBuf, { isPartial: true }).catch(() => {});
+          }
+          return;
+        }
+
+        const totalSamples = speechSamples;
+        const segStart = segmentStartedAt;
+        const rawCombined = flattenChunks(speechChunks);
+        speechChunks = [];
+        speechSamples = 0;
+        silenceSamples = 0;
+        samplesSincePartial = 0;
+        speaking = false;
+
+        if (totalSamples < MIN_SPEECH_SAMPLES) return;
+        const prepared = prepareSpeechSegment(rawCombined);
+        if (!prepared) return;
+
+        const recentCloud =
+          lastCloudCommit &&
+          !lastCloudCommit.replaced &&
+          lastCloudCommit.at >= segStart - 700
+            ? lastCloudCommit
+            : null;
+
+        const cloudActiveLang = state.cloudActiveSide === "B" ? state.langB : state.langA;
+        const hintCloudLang = state.recognition ? LANGS[cloudActiveLang].whisper : null;
+        const skipDecodeIfLangMatches = Boolean(
+          recentCloud &&
+          recentCloud.confidence >= 0.58 &&
+          hintCloudLang &&
+          recentCloud.langFam === hintCloudLang
+        );
+
+        dispatchAudioToWhisper(prepared, {
+          isPartial: false,
+          segmentStartedAt: segStart,
+          linkedCloudCommit: recentCloud,
+          hintCloudLang,
+          skipDecodeIfLangMatches
+        }).catch(() => {});
+      };
+
+      processorNode.onaudioprocess = (e) => {
+        if (!state.micShouldRun || state.isPaused || state.screen !== "stream") return;
+
+        const ttsActive = "speechSynthesis" in window && window.speechSynthesis.speaking;
+        if (ttsActive) {
+          ttsMuteUntil = performance.now() + 280;
+          return;
+        }
+        if (performance.now() < ttsMuteUntil) return;
+
+        const raw = e.inputBuffer.getChannelData(0);
+        let rawPeak = 0;
+        for (let i = 0; i < raw.length; i++) {
+          const a = Math.abs(raw[i]);
+          if (a > rawPeak) rawPeak = a;
+        }
+
+        // Detect OS mic starvation if SpeechRecognition holds exclusive lock
+        if (rawPeak < 0.000005 && state.recognition) {
+          zeroSignalSamples += raw.length;
+          if (zeroSignalSamples > audioCtx.sampleRate * 2.2 && lastCloudCommit) {
+            stopWhisperAudioCapture();
+            return;
+          }
+        } else {
+          zeroSignalSamples = 0;
+        }
+
+        const frame = resampleTo16k(raw, audioCtx.sampleRate);
+
+        let sumSq = 0;
+        for (let i = 0; i < frame.length; i++) {
+          sumSq += frame[i] * frame[i];
+        }
+        const rms = Math.sqrt(sumSq / frame.length);
+        const threshold = Math.max(0.011, noiseFloor * 2.4);
+
+        if (!speaking) {
+          noiseFloor = noiseFloor * 0.96 + Math.min(rms, 0.025) * 0.04;
+          ringChunks.push(frame);
+          ringLength += frame.length;
+          while (ringLength > PRE_RING_MAX && ringChunks.length > 1) {
+            ringLength -= ringChunks.shift().length;
+          }
+
+          if (rms > threshold) {
+            speaking = true;
+            segmentStartedAt = performance.now() - 380;
+            silenceSamples = 0;
+            samplesSincePartial = 0;
+            speechChunks = [...ringChunks];
+            speechSamples = ringLength;
+            ringChunks = [];
+            ringLength = 0;
+          }
+          return;
+        }
+
+        speechChunks.push(frame);
+        speechSamples += frame.length;
+        samplesSincePartial += frame.length;
+
+        if (rms > threshold * 0.72) {
+          silenceSamples = 0;
+        } else {
+          silenceSamples += frame.length;
+        }
+
+        if (speechSamples >= MAX_SEGMENT_SAMPLES) {
+          flushSegment(false);
+        } else if (silenceSamples >= SILENCE_FLUSH_SAMPLES) {
+          flushSegment(false);
+        } else if (samplesSincePartial >= PARTIAL_INTERVAL_SAMPLES) {
+          samplesSincePartial = 0;
+          flushSegment(true);
+        }
+      };
+
+      sourceNode.connect(processorNode);
+      processorNode.connect(muteGainNode);
+      muteGainNode.connect(audioCtx.destination);
+    } catch (err) {
+      stopWhisperAudioCapture();
+      if (!state.recognition && (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError"))) {
+        state.micShouldRun = false;
+        state.showKeyboard = true;
+        syncUI();
+        el.quickInput.focus();
+        showToast("Chưa cấp quyền micro — bạn có thể gõ trực tiếp bên dưới");
+      }
+    }
+  }
+
+  function stopWhisperAudioCapture() {
+    if (processorNode) {
+      try {
+        processorNode.onaudioprocess = null;
+        processorNode.disconnect();
+      } catch (_) {}
+      processorNode = null;
+    }
+    if (muteGainNode) {
+      try { muteGainNode.disconnect(); } catch (_) {}
+      muteGainNode = null;
+    }
+    if (sourceNode) {
+      try { sourceNode.disconnect(); } catch (_) {}
+      sourceNode = null;
+    }
+    if (audioCtx) {
+      try { audioCtx.close(); } catch (_) {}
+      audioCtx = null;
+    }
+    if (mediaStream) {
+      for (const t of mediaStream.getTracks()) {
+        try { t.stop(); } catch (_) {}
+      }
+      mediaStream = null;
+    }
+  }
+
+  // Pick sharpest SpeechRecognition alternative using confidence + target language script bonus
+  function pickBestSpeechAlternative(result, listenLangCode) {
+    let bestTranscript = "";
+    let bestConfidence = 0;
+    let bestScore = -1;
+    const expectedFam = fam(listenLangCode);
+
+    for (let k = 0; k < result.length; k++) {
+      const alt = result[k];
+      const txt = (alt && alt.transcript ? alt.transcript : "").trim();
+      if (!txt) continue;
+      const conf = typeof alt.confidence === "number" && alt.confidence > 0 ? alt.confidence : 0.85;
+      let bonus = 0;
+      if (expectedFam === "vi" && VI_DIACRITIC_RE.test(txt)) bonus += 0.08;
+      else if (expectedFam === "ko" && HANGUL_RE.test(txt)) bonus += 0.08;
+      else if (expectedFam === "ja" && (KANA_RE.test(txt) || HAN_RE.test(txt))) bonus += 0.08;
+      else if (expectedFam === "zh" && HAN_RE.test(txt)) bonus += 0.08;
+
+      const score = conf + bonus;
+      if (score > bestScore) {
+        bestScore = score;
+        bestTranscript = txt;
+        bestConfidence = conf;
+      }
+    }
+    return { transcript: bestTranscript, confidence: bestConfidence };
+  }
+
+  // ========================================================================
+  // CLOUD SPEECH RECOGNITION (GOOGLE / APPLE NATIVE ENGINE)
+  // ========================================================================
+  function startCloudSpeechRecognizer() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return false;
+
+    let quickAbortCount = 0;
+
+    const launchRecognizer = () => {
+      if (!state.micShouldRun || state.isPaused || state.screen !== "stream") return;
+      if (state.recEngine === "hybrid" && state.listenSide === "BOTH" && !concurrentMicSupported && mediaStream) {
+        return;
+      }
+
+      try {
+        const rec = new SR();
+        const activeSide = state.listenSide === "BOTH" ? state.cloudActiveSide : state.listenSide;
+        const listenLang = activeSide === "B" ? state.langB : state.langA;
+        const startedAt = performance.now();
+        let gotAnyAudioOrResult = false;
+
+        rec.lang = LANGS[listenLang]?.speech || "vi-VN";
+        rec.interimResults = true;
+        rec.continuous = true;
+        rec.maxAlternatives = 3;
+        state.recognition = rec;
+
+        rec.onaudiostart = () => {
+          gotAnyAudioOrResult = true;
+          quickAbortCount = 0;
+        };
+
+        rec.onresult = (event) => {
+          gotAnyAudioOrResult = true;
+          quickAbortCount = 0;
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const resItem = event.results[i];
+            if (resItem.isFinal) {
+              const picked = pickBestSpeechAlternative(resItem, listenLang);
+              if (picked.transcript) {
+                const pairHasEn = fam(state.langA) === "en" || fam(state.langB) === "en";
+                const looksEnglishInViMode =
+                  listenLang === "vi" &&
+                  pairHasEn &&
+                  !VI_DIACRITIC_RE.test(picked.transcript) &&
+                  !VI_WORDS_RE.test(picked.transcript);
+                const effectiveFam = looksEnglishInViMode ? "en" : LANGS[listenLang].whisper;
+
+                const commitRecord = {
+                  at: performance.now(),
+                  langFam: effectiveFam,
+                  confidence: picked.confidence,
+                  handle: null,
+                  replaced: false
+                };
+                lastCloudCommit = commitRecord;
+                addUtterance(picked.transcript, null, {
+                  audioLangHint: effectiveFam,
+                  onHandle: (h) => {
+                    commitRecord.handle = h;
+                  }
+                });
+              }
+              syncUI();
+            } else {
+              interim += resItem[0].transcript;
+            }
+          }
+          if (interim.trim()) {
+            el.listeningText.textContent = interim.trim();
+            updateInterimDraft(interim.trim(), LANGS[listenLang].whisper);
+          }
+        };
+
+        rec.onerror = (e) => {
+          if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+            if (!mediaStream) {
+              state.micShouldRun = false;
+              state.showKeyboard = true;
+              syncUI();
+              showToast("Micro chưa được cấp quyền — bạn có thể gõ trực tiếp bên dưới");
+            }
+            return;
+          }
+
+          if (e.error === "audio-capture") {
+            if (mediaStream) {
+              // Mobile OS prohibits concurrent SpeechRecognition + getUserMedia:
+              // Let Whisper-Small handle dual-language audio cleanly without fighting for the mic!
+              concurrentMicSupported = false;
+              if (state.recognition === rec) state.recognition = null;
+              try {
+                rec.onend = null;
+                rec.stop();
+              } catch (_) {}
+              syncUI();
+              return;
+            }
+            state.micShouldRun = false;
+            state.showKeyboard = true;
+            syncUI();
+            showToast("Không truy cập được micro — bạn có thể gõ trực tiếp bên dưới");
+          }
+        };
+
+        rec.onend = () => {
+          if (state.recognition === rec) state.recognition = null;
+          const livedMs = performance.now() - startedAt;
+          if (!gotAnyAudioOrResult && livedMs < 480 && mediaStream) {
+            quickAbortCount += 1;
+            if (quickAbortCount >= 2) {
+              concurrentMicSupported = false;
+              syncUI();
+              return;
+            }
+          }
+          if (state.micShouldRun && !state.isPaused && state.screen === "stream") {
+            if (state.recEngine === "hybrid" && state.listenSide === "BOTH" && !concurrentMicSupported && mediaStream) {
+              return;
+            }
+            setTimeout(launchRecognizer, 60);
+          }
+        };
+
+        rec.start();
+      } catch (_) {
+        state.recognition = null;
+      }
+    };
+
+    launchRecognizer();
+    return true;
+  }
+
+  function startMicrophone() {
+    stopMicrophoneInstance();
+    state.micShouldRun = true;
+    state.isPaused = false;
+    state.cloudActiveSide = pickPreferredCloudSide();
+
+    const hasSR = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+    // Pure Single-Language Lock OR "Google Chuẩn" mode: exclusive Cloud SpeechRecognition (0 contention, max clarity)
+    if (state.recEngine === "browser" || state.listenSide !== "BOTH") {
+      if (hasSR) {
+        startCloudSpeechRecognizer();
+        syncUI();
+        return;
+      }
+      // Fallback for Firefox / browsers without Web Speech API
+      startWhisperAudioCapture();
+      syncUI();
+      return;
+    }
+
+    // Default Hybrid 2-Way Simultaneous Mode ("Song ngữ"):
+    // 1. Start Cloud SpeechRecognition immediately (0.0s wait, 99%+ accuracy on primary/Vietnamese speech)
+    if (hasSR) {
+      startCloudSpeechRecognizer();
+    }
+    // 2. Preload Whisper-Small; if already loaded (or no SR), start 16kHz dual-language monitor right away
+    preloadWhisper(state.whisperModel);
+    if (state.whisperStatus === "ready" || !hasSR) {
+      startWhisperAudioCapture();
+    }
+    syncUI();
+  }
+
+  function stopMicrophoneInstance() {
+    stopWhisperAudioCapture();
+    clearInterimCard();
+    if (state.recognition) {
+      const r = state.recognition;
+      state.recognition = null;
+      try {
+        r.onend = null;
+        r.stop();
+      } catch (_) {}
+    }
+  }
+
+  function enterLiveSession(withMic) {
+    state.screen = "stream";
+    ensureSessionStarted();
+    state.isPaused = false;
+    if (withMic) {
+      startMicrophone();
+    } else {
+      state.micShouldRun = false;
+      state.showKeyboard = true;
+      syncUI();
+      setTimeout(() => el.quickInput.focus(), 60);
+    }
+  }
+
+  function stopLiveSession() {
+    state.micShouldRun = false;
+    state.isPaused = false;
+    stopMicrophoneInstance();
+    state.screen = "home";
+    syncUI();
+  }
+
+  // ========================================================================
+  // TTS & CLIPBOARD
+  // ========================================================================
+  function speakText(text, langCode) {
+    if (!text || !text.trim()) return;
+    if (!("speechSynthesis" in window)) {
+      showToast("Trình duyệt không hỗ trợ phát âm");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const bcp = LANGS[langCode]?.speech || "vi-VN";
+    u.lang = bcp;
+    u.rate = LANGS[langCode]?.hasRoman ? 0.94 : 1.0;
+    const voices = window.speechSynthesis.getVoices();
+    const matched = voices.find((v) => v.lang.toLowerCase().startsWith(bcp.toLowerCase()))
+      || voices.find((v) => v.lang.toLowerCase().startsWith(bcp.split("-")[0]));
+    if (matched) u.voice = matched;
+    u.onend = () => {
+      ttsMuteUntil = performance.now() + 280;
+    };
+    window.speechSynthesis.speak(u);
+  }
+
+  async function copyText(text) {
+    if (!text || !text.trim()) {
+      showToast("Chưa có nội dung để sao chép");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      const t = document.createElement("textarea");
+      t.value = text;
+      document.body.appendChild(t);
+      t.select();
+      document.execCommand("copy");
+      t.remove();
+    }
+    showToast("Đã sao chép");
+  }
+
+  // Demo Conversation Loader
+  async function loadSampleConversation(langA, langB, turns) {
+    state.langA = langA;
+    state.langB = langB;
+    state.listenSide = "BOTH";
+    state.cloudActiveSide = pickPreferredCloudSide();
+    localStorage.setItem("hc_lang_a", langA);
+    localStorage.setItem("hc_lang_b", langB);
+    state.utterances = [];
+    el.utteranceList.innerHTML = "";
+    state.sessionStartedAt = Date.now();
+    state.screen = "stream";
+    state.micShouldRun = false;
+    state.isPaused = false;
+    state.showKeyboard = true;
+    syncUI();
+
+    for (const turn of turns) {
+      await addUtterance(turn.text, turn.time);
+    }
+  }
+
+  function swapLanguages() {
+    const tmp = state.langA;
+    state.langA = state.langB;
+    state.langB = tmp;
+    if (state.listenSide === "A") state.listenSide = "B";
+    else if (state.listenSide === "B") state.listenSide = "A";
+    state.cloudActiveSide = pickPreferredCloudSide();
+    localStorage.setItem("hc_lang_a", state.langA);
+    localStorage.setItem("hc_lang_b", state.langB);
+
+    if (state.micShouldRun && !state.isPaused) {
+      startMicrophone();
+    } else {
+      syncUI();
+    }
+  }
+
+  function setChineseScript(scriptCode) {
+    state.zhScript = scriptCode;
+    localStorage.setItem("hc_zh_script", scriptCode);
+    if (state.langA.startsWith("zh")) state.langA = scriptCode;
+    if (state.langB.startsWith("zh")) state.langB = scriptCode;
+    localStorage.setItem("hc_lang_a", state.langA);
+    localStorage.setItem("hc_lang_b", state.langB);
+    syncUI();
+  }
+
+  // ========================================================================
+  // EVENT LISTENERS
+  // ========================================================================
+  let quickPrewarmTimer = null;
+  let quickPrewarmAbort = null;
+
+  function bindEvents() {
+    el.selA.addEventListener("change", () => {
+      if (fam(el.selA.value) === fam(state.langB)) {
+        state.langB = state.langA;
+      }
+      state.langA = el.selA.value;
+      state.cloudActiveSide = pickPreferredCloudSide();
+      localStorage.setItem("hc_lang_a", state.langA);
+      localStorage.setItem("hc_lang_b", state.langB);
+      syncUI();
+    });
+
+    el.selB.addEventListener("change", () => {
+      if (fam(el.selB.value) === fam(state.langA)) {
+        state.langA = state.langB;
+      }
+      state.langB = el.selB.value;
+      state.cloudActiveSide = pickPreferredCloudSide();
+      localStorage.setItem("hc_lang_a", state.langA);
+      localStorage.setItem("hc_lang_b", state.langB);
+      syncUI();
+    });
+
+    el.btnHomeSwap.addEventListener("click", swapLanguages);
+    el.btnCompactSwap.addEventListener("click", swapLanguages);
+
+    el.btnCodeLeft.addEventListener("click", () => {
+      if (state.recEngine === "browser") {
+        state.listenSide = "B";
+        state.cloudActiveSide = "B";
+      } else {
+        state.listenSide = state.listenSide === "B" ? "BOTH" : "B";
+        state.cloudActiveSide = "B";
+      }
+      if (state.micShouldRun && !state.isPaused) startMicrophone();
+      else syncUI();
+      showToast(
+        state.listenSide === "BOTH" && state.recEngine === "hybrid"
+          ? `Nghe song song ${LANGS[state.langB].code} ⇄ ${LANGS[state.langA].code}`
+          : `Đang nghe chuẩn ${LANGS[state.langB].shortName}${state.recEngine === "hybrid" ? " (nhấn lại để mở song ngữ)" : ""}`
+      );
+    });
+
+    el.btnCodeRight.addEventListener("click", () => {
+      if (state.recEngine === "browser") {
+        state.listenSide = "A";
+        state.cloudActiveSide = "A";
+      } else {
+        state.listenSide = state.listenSide === "A" ? "BOTH" : "A";
+        state.cloudActiveSide = "A";
+      }
+      if (state.micShouldRun && !state.isPaused) startMicrophone();
+      else syncUI();
+      showToast(
+        state.listenSide === "BOTH" && state.recEngine === "hybrid"
+          ? `Nghe song song ${LANGS[state.langB].code} ⇄ ${LANGS[state.langA].code}`
+          : `Đang nghe chuẩn ${LANGS[state.langA].shortName}${state.recEngine === "hybrid" ? " (nhấn lại để mở song ngữ)" : ""}`
+      );
+    });
+
+    el.btnSparkle.addEventListener("click", () => {
+      state.showPinyin = !state.showPinyin;
+      localStorage.setItem("hc_pinyin", String(state.showPinyin));
+      syncUI();
+      showToast(state.showPinyin ? "Đã bật phiên âm Pinyin / Romaji / Hàn" : "Đã ẩn phiên âm");
+    });
+
+    el.btnStartMic.addEventListener("click", () => enterLiveSession(true));
+    el.btnStartKeyboard.addEventListener("click", () => enterLiveSession(false));
+
+    el.btnDemoViZh.addEventListener("click", () => {
+      loadSampleConversation(state.zhScript, "vi", [
+        { text: "Xin chào bạn, khỏe không?", time: "00:00" },
+        { text: "Ờ, ngày mai bạn có bận gì không?", time: "00:04" },
+        { text: "你是哪个人?", time: "00:08" }
+      ]);
+    });
+
+    el.btnDemoViJa.addEventListener("click", () => {
+      loadSampleConversation("ja", "vi", [
+        { text: "Xin chào, rất vui được gặp bạn", time: "00:00" },
+        { text: "こんにちは、お元気ですか？", time: "00:04" },
+        { text: "Lịch họp hôm nay bắt đầu lúc mấy giờ?", time: "00:08" }
+      ]);
+    });
+
+    el.btnDemoViKo.addEventListener("click", () => {
+      loadSampleConversation("ko", "vi", [
+        { text: "Xin chào, rất vui được gặp bạn", time: "00:00" },
+        { text: "안녕하세요, 잘 지내세요?", time: "00:04" },
+        { text: "Ngày mai chúng ta họp lúc 9 giờ sáng nhé", time: "00:08" }
+      ]);
+    });
+
+    el.btnDemoViEn.addEventListener("click", () => {
+      loadSampleConversation("en", "vi", [
+        { text: "Xin chào, ngày mai chúng ta họp lúc 9 giờ sáng nhé!", time: "00:00" },
+        { text: "Sounds great! Could you send me the agenda before Friday?", time: "00:05" },
+        { text: "Chắc chắn rồi, tôi sẽ gửi ngay chiều nay.", time: "00:09" }
+      ]);
+    });
+
+    // Quick composer with 150ms background cache pre-warm while typing
+    el.quickInput.addEventListener("input", () => {
+      clearTimeout(quickPrewarmTimer);
+      const val = el.quickInput.value.trim();
+      if (val.length < 3) return;
+      quickPrewarmTimer = setTimeout(() => {
+        if (quickPrewarmAbort) quickPrewarmAbort.abort();
+        quickPrewarmAbort = new AbortController();
+        const dir = detectDirection(val, state.langB, state.langA);
+        translatePair(val, dir.src, dir.tgt, { signal: quickPrewarmAbort.signal }).catch(() => {});
+      }, 150);
+    });
+
+    el.quickComposer.addEventListener("submit", (e) => {
+      e.preventDefault();
+      clearTimeout(quickPrewarmTimer);
+      const val = el.quickInput.value.trim();
+      if (!val) return;
+      el.quickInput.value = "";
+      addUtterance(val);
+    });
+
+    el.btnDockMute.addEventListener("click", () => {
+      state.autoSpeak = !state.autoSpeak;
+      syncUI();
+      showToast(state.autoSpeak ? "Tự động đọc bản dịch: Bật" : "Tự động đọc bản dịch: Tắt");
+    });
+
+    el.btnDockPause.addEventListener("click", () => {
+      state.isPaused = !state.isPaused;
+      if (state.isPaused) {
+        stopMicrophoneInstance();
+      } else if (state.micShouldRun) {
+        startMicrophone();
+      }
+      syncUI();
+    });
+
+    el.btnDockStop.addEventListener("click", stopLiveSession);
+
+    el.btnToggleKeyboard.addEventListener("click", () => {
+      state.showKeyboard = !state.showKeyboard;
+      syncUI();
+      if (state.showKeyboard) el.quickInput.focus();
+    });
+
+    // Menu Sheet
+    el.btnMenu.addEventListener("click", () => { el.menuBackdrop.hidden = false; });
+    el.btnCloseMenu.addEventListener("click", () => { el.menuBackdrop.hidden = true; });
+    el.menuBackdrop.addEventListener("click", (e) => {
+      if (e.target === el.menuBackdrop) el.menuBackdrop.hidden = true;
+    });
+
+    document.querySelectorAll(".quick-pair-item").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const a = btn.dataset.a.startsWith("zh") ? state.zhScript : btn.dataset.a;
+        const b = btn.dataset.b.startsWith("zh") ? state.zhScript : btn.dataset.b;
+        state.langB = a;
+        state.langA = b;
+        state.cloudActiveSide = pickPreferredCloudSide();
+        localStorage.setItem("hc_lang_a", state.langA);
+        localStorage.setItem("hc_lang_b", state.langB);
+        el.menuBackdrop.hidden = true;
+        if (state.micShouldRun && !state.isPaused) {
+          startMicrophone();
+        } else {
+          syncUI();
+        }
+        showToast(`Đã chọn ${LANGS[a].code} ⇄ ${LANGS[b].code}`);
+      });
+    });
+
+    el.btnMenuSample.addEventListener("click", () => {
+      el.menuBackdrop.hidden = true;
+      el.btnDemoViZh.click();
+    });
+
+    el.btnMenuCopyAll.addEventListener("click", () => {
+      el.menuBackdrop.hidden = true;
+      if (!state.utterances.length) {
+        showToast("Chưa có hội thoại nào để sao chép");
+        return;
+      }
+      const full = state.utterances
+        .map((u) => `[Người nói ${u.speaker} • ${u.time}]\n${u.original}\n${u.translated}`)
+        .join("\n\n");
+      copyText(full);
+    });
+
+    el.btnMenuClearAll.addEventListener("click", () => {
+      el.menuBackdrop.hidden = true;
+      state.utterances = [];
+      state.sessionStartedAt = 0;
+      el.utteranceList.innerHTML = "";
+      showToast("Đã xóa hội thoại");
+    });
+
+    // Settings Sheet
+    el.btnSettings.addEventListener("click", () => { el.settingsBackdrop.hidden = false; });
+    el.btnCloseSettings.addEventListener("click", () => { el.settingsBackdrop.hidden = true; });
+    el.settingsBackdrop.addEventListener("click", (e) => {
+      if (e.target === el.settingsBackdrop) el.settingsBackdrop.hidden = true;
+    });
+
+    el.setRecDual.addEventListener("click", () => {
+      state.recEngine = "hybrid";
+      state.listenSide = "BOTH";
+      concurrentMicSupported = true;
+      localStorage.setItem("hc_rec_engine_v3", "hybrid");
+      if (state.micShouldRun && !state.isPaused) startMicrophone();
+      else syncUI();
+      showToast("Đã bật nhận diện Song ngữ tự động (Cloud + AI)");
+    });
+    el.setRecBrowser.addEventListener("click", () => {
+      state.recEngine = "browser";
+      state.cloudActiveSide = pickPreferredCloudSide();
+      localStorage.setItem("hc_rec_engine_v3", "browser");
+      if (state.micShouldRun && !state.isPaused) startMicrophone();
+      else syncUI();
+      showToast("Đã chọn Google Chuẩn siêu nét (chạm mã ngôn ngữ trên cùng để đổi bên)");
+    });
+    if (el.setModelSmall) {
+      el.setModelSmall.addEventListener("click", () => {
+        state.whisperModel = "small";
+        localStorage.setItem("hc_whisper_model_v3", "small");
+        if (state.recEngine === "hybrid") preloadWhisper("small");
+        syncUI();
+        showToast("Đã chọn AI Chính xác cao (Whisper Small)");
+      });
+    }
+    el.setModelBase.addEventListener("click", () => {
+      state.whisperModel = "base";
+      localStorage.setItem("hc_whisper_model_v3", "base");
+      if (state.recEngine === "hybrid") preloadWhisper("base");
+      syncUI();
+      showToast("Đã chọn AI Nhẹ (Whisper Base)");
+    });
+
+    el.setPyOn.addEventListener("click", () => { state.showPinyin = true; localStorage.setItem("hc_pinyin", "true"); syncUI(); });
+    el.setPyOff.addEventListener("click", () => { state.showPinyin = false; localStorage.setItem("hc_pinyin", "false"); syncUI(); });
+    el.setZhHans.addEventListener("click", () => setChineseScript("zh-Hans"));
+    el.setZhHant.addEventListener("click", () => setChineseScript("zh-Hant"));
+    el.setFontNormal.addEventListener("click", () => { state.largeFont = false; localStorage.setItem("hc_font", "normal"); syncUI(); });
+    el.setFontLarge.addEventListener("click", () => { state.largeFont = true; localStorage.setItem("hc_font", "large"); syncUI(); });
+    el.setThemeLight.addEventListener("click", () => { state.theme = "light"; localStorage.setItem("hc_theme", "light"); syncUI(); });
+    el.setThemeDark.addEventListener("click", () => { state.theme = "dark"; localStorage.setItem("hc_theme", "dark"); syncUI(); });
+  }
+
+  window.__hcInjectPcm16k = async (pcmFloat32) => {
+    state.screen = "stream";
+    ensureSessionStarted();
+    syncUI();
+    const prepared = prepareSpeechSegment(pcmFloat32) || pcmFloat32;
+    return dispatchAudioToWhisper(prepared, { isPartial: false });
+  };
+
+  window.__hcPreloadWhisper = () => preloadWhisper(state.whisperModel);
+
+  function init() {
+    if (fam(state.langA) === fam(state.langB)) {
+      state.langA = "zh-Hans";
+      state.langB = "vi";
+    }
+    state.cloudActiveSide = pickPreferredCloudSide();
+    bindEvents();
+    syncUI();
+
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http") && !window.__HC_INLINE_WORKER_SRC) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    setTimeout(() => {
+      if (navigator.onLine !== false) {
+        fetchGtx("ok", "en", "vi").catch(() => {});
+        fetchClients5("ok", "en", "vi").catch(() => {});
+        if (state.recEngine === "hybrid") {
+          preloadWhisper(state.whisperModel);
+        }
+      }
+    }, 1500);
+  }
+
+  init();
+})();
+
+</script>
+</body>
+</html>

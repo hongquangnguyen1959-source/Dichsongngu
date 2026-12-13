@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FF8C3B"/>
+      <stop offset="1" stop-color="#F15F36"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bgGrad)"/>
+  <rect x="76" y="106" width="190" height="156" rx="34" fill="#FFFFFF" fill-opacity="0.96"/>
+  <rect x="246" y="250" width="190" height="156" rx="34" fill="#FFF3E0" fill-opacity="0.96"/>
+  <text x="171" y="206" text-anchor="middle" fill="#F15F36" font-size="94" font-weight="800" font-family="sans-serif">文</text>
+  <text x="341" y="352" text-anchor="middle" fill="#E0552D" font-size="90" font-weight="800" font-family="sans-serif">A</text>
+  <path d="M312 154H396L364 122" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M200 358H116L148 390" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

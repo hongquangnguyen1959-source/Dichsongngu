@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hai chiều — Dịch Trực Tiếp Việt · Anh · Trung · Nhật · Hàn</title>
+  <meta name="description" content="Ứng dụng Web dịch ngôn ngữ hai chiều trực tiếp theo thời gian thực giữa Tiếng Việt, Tiếng Anh, Tiếng Trung, Tiếng Nhật và Tiếng Hàn với AI nhận diện song ngữ." />
+  <meta name="theme-color" content="#F8F7F4" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="preconnect" href="https://translate.googleapis.com" crossorigin />
+  <link rel="preconnect" href="https://clients5.google.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://huggingface.co" crossorigin />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="viewport-wrap">
+    <div id="app-frame" class="app-frame">
+
+      <!-- ================================================================
+           TOP HEADER BAR (Home "Hai chiều" & Active "VI ⇄ ZH")
+           ================================================================ -->
+      <header class="top-nav">
+        <div class="nav-left">
+          <button id="btn-menu" class="circle-pill-btn" type="button" aria-label="Mở menu tùy chọn" title="Menu &amp; Cặp ngôn ngữ nhanh">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7" />
+              <line x1="4" y1="12" x2="16" y2="12" />
+              <line x1="4" y1="17" x2="12" y2="17" />
+            </svg>
+          </button>
+          <h1 id="home-title" class="home-title">Hai chiều</h1>
+        </div>
+
+        <!-- Compact Center Pair Pill (Active Stream Screen: both VI & ZH active together) -->
+        <div id="compact-pair-pill" class="compact-pair-pill is-dual-listening" hidden>
+          <button id="btn-code-left" class="pair-code-btn is-listening-lang" type="button" title="Đang nghe song song 2 ngôn ngữ — nhấn để chỉ định hoặc mở lại nghe kép">VI</button>
+          <button id="btn-compact-swap" class="compact-swap-btn" type="button" title="Đổi chiều cặp ngôn ngữ" aria-label="Đổi chiều ngôn ngữ">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 10h14l-4-4" />
+              <path d="M17 14H3l4 4" />
+            </svg>
+          </button>
+          <button id="btn-code-right" class="pair-code-btn is-listening-lang" type="button" title="Đang nghe song song 2 ngôn ngữ — nhấn để chỉ định hoặc mở lại nghe kép">ZH</button>
+        </div>
+
+        <!-- Right Capsule: Sparkle (Pinyin / Romaji Toggle) + Settings Sliders -->
+        <div class="right-action-pill">
+          <button id="btn-pinyin-sparkle" class="pill-icon-btn sparkle-btn" type="button" title="Bật / Tắt phiên âm (Pinyin · Romaji · Hàn)" aria-label="Bật tắt phiên âm">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 3 9.2 8.2 4 10l5.2 1.8L11 17l1.8-5.2L18 10l-5.2-1.8L11 3Z" />
+              <path d="M18.5 16v4" />
+              <path d="M16.5 18h4" />
+            </svg>
+          </button>
+          <button id="btn-settings" class="pill-icon-btn" type="button" title="Cài đặt hiển thị &amp; giọng đọc" aria-label="Cài đặt">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="4" y1="6" x2="20" y2="6" />
+              <line x1="8" y1="4" x2="8" y2="8" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="16" y1="10" x2="16" y2="14" />
+              <line x1="4" y1="18" x2="20" y2="18" />
+              <line x1="10" y1="16" x2="10" y2="20" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- ================================================================
+           FULL LANGUAGE SELECTOR ROW (Shown on Home & Subtitle Views)
+           ================================================================ -->
+      <section id="lang-selector-row" class="lang-selector-row" aria-label="Chọn hai ngôn ngữ dịch trực tiếp">
+        <div class="lang-pill-box">
+          <select id="select-lang-a" class="lang-pill-select" aria-label="Ngôn ngữ thứ nhất">
+            <option value="zh-Hans" selected>Tiếng Trung (Giản thể)</option>
+            <option value="zh-Hant">Tiếng Trung (Phồn thể)</option>
+            <option value="ja">Tiếng Nhật</option>
+            <option value="ko">Tiếng Hàn</option>
+            <option value="vi">Tiếng Việt</option>
+            <option value="en">Tiếng Anh</option>
+          </select>
+        </div>
+
+        <button id="btn-home-swap" class="swap-mid-btn" type="button" title="Đổi chiều hai ngôn ngữ" aria-label="Đổi chiều hai ngôn ngữ">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 10h14l-4-4" />
+            <path d="M17 14H3l4 4" />
+          </svg>
+        </button>
+
+        <div class="lang-pill-box">
+          <select id="select-lang-b" class="lang-pill-select" aria-label="Ngôn ngữ thứ hai">
+            <option value="vi" selected>Tiếng Việt</option>
+            <option value="en">Tiếng Anh</option>
+            <option value="zh-Hans">Tiếng Trung (Giản thể)</option>
+            <option value="zh-Hant">Tiếng Trung (Phồn thể)</option>
+            <option value="ja">Tiếng Nhật</option>
+            <option value="ko">Tiếng Hàn</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           SCREEN 1: HOME READY STAGE ("Dịch trực tiếp" + Mascot + Mic)
+           ================================================================ -->
+      <main id="screen-home" class="home-stage">
+        <div class="mascot-wrap" aria-hidden="true">
+          <!-- Custom Crisp Vector Mascot with Headphones, Phone & Speech Bubbles (文 / Aa) -->
+          <svg width="184" height="164" viewBox="0 0 220 196" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- Soft curved bidirectional orbit arrows -->
+            <path d="M52 108C40 132 56 154 88 156" stroke="#F5DFAD" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M83 151L90 156L82 160" stroke="#F5DFAD" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M168 96C180 68 164 42 124 40" stroke="#F5DFAD" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="M129 35L122 40L129 45" stroke="#F5DFAD" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+            <!-- Top-left speech bubble: 文 -->
+            <ellipse cx="64" cy="48" rx="22" ry="18" fill="#F99639"/>
+            <path d="M68 64L74 71L77 62" fill="#F99639"/>
+            <text x="64" y="54" text-anchor="middle" fill="#FFFFFF" font-size="18" font-weight="700" font-family="sans-serif">文</text>
+
+            <!-- Cute star-ears character body -->
+            <path d="M77 74C75 61 86 58 95 66L110 56L125 66C134 58 145 61 143 74C152 86 153 108 143 124C135 136 125 140 110 140C95 140 85 136 77 124C67 108 68 86 77 74Z" fill="url(#mascotGrad)"/>
+            <!-- Little feet -->
+            <rect x="93" y="136" width="11" height="16" rx="5.5" fill="#F15B32"/>
+            <ellipse cx="97" cy="151" rx="7.5" ry="4.5" fill="#F15B32"/>
+            <rect x="116" y="136" width="11" height="16" rx="5.5" fill="#F15B32"/>
+            <ellipse cx="122" cy="151" rx="7.5" ry="4.5" fill="#F15B32"/>
+
+            <!-- Translucent visor glasses -->
+            <rect x="76" y="83" width="68" height="31" rx="15.5" fill="#FFE6D4" fill-opacity="0.65" stroke="#FFD6BA" stroke-width="2"/>
+            <!-- Happy eyes & smile -->
+            <path d="M93 99C94.5 93 101.5 93 103 99" stroke="#3B231A" stroke-width="2.8" stroke-linecap="round"/>
+            <path d="M117 99C118.5 93 125.5 93 127 99" stroke="#3B231A" stroke-width="2.8" stroke-linecap="round"/>
+            <path d="M105 107C107 111 113 111 115 107" fill="#7A2E1D"/>
+
+            <!-- Headphones left & right -->
+            <ellipse cx="70" cy="102" rx="9" ry="13" fill="#FFF3E0" stroke="#F59B42" stroke-width="2.5"/>
+            <circle cx="68" cy="102" r="4" fill="#F58233"/>
+            <ellipse cx="150" cy="102" rx="8" ry="12" fill="#FFF3E0" stroke="#F59B42" stroke-width="2.5"/>
+
+            <!-- Character holding dark smartphone -->
+            <g transform="rotate(11 124 126)">
+              <rect x="111" y="110" width="24" height="33" rx="5" fill="#32353E"/>
+              <path d="M117 126H129" stroke="#7E8596" stroke-width="2" stroke-linecap="round"/>
+              <path d="M120 123V129" stroke="#7E8596" stroke-width="2" stroke-linecap="round"/>
+              <path d="M124 121V131" stroke="#7E8596" stroke-width="2" stroke-linecap="round"/>
+            </g>
+            <!-- Cute hands holding phone -->
+            <ellipse cx="106" cy="127" rx="8" ry="5.5" fill="#F05A30"/>
+            <ellipse cx="136" cy="125" rx="7" ry="5.5" fill="#F05A30"/>
+
+            <!-- Excitement rays -->
+            <line x1="145" y1="56" x2="148" y2="48" stroke="#F26739" stroke-width="2.6" stroke-linecap="round"/>
+            <line x1="152" y1="63" x2="159" y2="58" stroke="#F26739" stroke-width="2.6" stroke-linecap="round"/>
+
+            <!-- Bottom-right speech bubble: Aa -->
+            <ellipse cx="166" cy="108" rx="18" ry="15" fill="#F57931"/>
+            <path d="M153 117L147 122L156 121" fill="#F57931"/>
+            <text x="166" y="113" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="700" font-family="sans-serif">Aa</text>
+
+            <defs>
+              <linearGradient id="mascotGrad" x1="110" y1="56" x2="110" y2="142" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FF9848"/>
+                <stop offset="1" stop-color="#F15F36"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <h2 class="home-heading">Dịch trực tiếp</h2>
+        <p class="home-desc">
+          Chọn hai ngôn ngữ để dịch hai chiều theo thời gian thực bằng giọng nói hoặc gõ trực tiếp.
+        </p>
+
+        <div class="home-quick-chips">
+          <button id="btn-demo-vi-zh" class="mini-sample-pill" type="button">
+            ✨ Mẫu Việt ⇄ Trung
+          </button>
+          <button id="btn-demo-vi-ja" class="mini-sample-pill" type="button">
+            ✨ Mẫu Việt ⇄ Nhật
+          </button>
+          <button id="btn-demo-vi-ko" class="mini-sample-pill" type="button">
+            ✨ Mẫu Việt ⇄ Hàn
+          </button>
+          <button id="btn-demo-vi-en" class="mini-sample-pill" type="button">
+            ✨ Mẫu Việt ⇄ Anh
+          </button>
+        </div>
+      </main>
+
+      <!-- ================================================================
+           SCREEN 2: ACTIVE LIVE 2-WAY STREAM (Matches Screenshots 1 & 2!)
+           ================================================================ -->
+      <main id="screen-stream" class="stream-stage" hidden>
+        <div id="utterance-list" style="display: flex; flex-direction: column; gap: 22px;"></div>
+
+        <div id="ai-progress-wrap" class="ai-progress-wrap" hidden>
+          <div class="ai-progress-row">
+            <span id="ai-progress-text">Đang tải AI nhận diện song ngữ...</span>
+            <span id="ai-progress-pct">0%</span>
+          </div>
+          <div class="ai-progress-track">
+            <div id="ai-progress-fill" class="ai-progress-fill"></div>
+          </div>
+        </div>
+
+        <!-- Live Listening Indicator ("ılı Đang lắng nghe...") -->
+        <div id="listening-row" class="listening-row">
+          <div class="wave-bars" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+          <span id="listening-text">Đang lắng nghe...</span>
+        </div>
+      </main>
+
+      <!-- ================================================================
+           HOME BOTTOM LAUNCH CONTROLS (Big Orange Mic Button)
+           ================================================================ -->
+      <footer id="home-bottom" class="home-bottom">
+        <div id="mic-launch-group" style="display:flex; flex-direction:column; align-items:center; gap:10px;">
+          <button id="btn-start-mic" class="mic-launch-ring" type="button" aria-label="Chạm để bắt đầu dịch trực tiếp">
+            <span class="mic-launch-core">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                <line x1="12" y1="19" x2="12" y2="22"/>
+              </svg>
+            </span>
+          </button>
+          <div class="mic-caption-row">
+            <span>Chạm để bắt đầu</span>
+            <button id="btn-start-keyboard" class="text-start-link" type="button">hoặc Gõ chữ ⌨️</button>
+          </div>
+        </div>
+      </footer>
+
+      <!-- ================================================================
+           ACTIVE SESSION FLOATING DOCK (Matches Screenshots 1 & 2!)
+           ================================================================ -->
+      <div id="session-dock" class="session-dock-wrap" hidden>
+        <!-- Quick Keyboard Input Composer (Type any pair — auto-detects direction!) -->
+        <form id="quick-composer" class="quick-composer">
+          <input
+            id="quick-input"
+            class="quick-input"
+            type="text"
+            placeholder="Nhập Việt / Anh / Trung / Nhật / Hàn để dịch 2 chiều..."
+            autocomplete="off"
+          />
+          <button class="quick-send-btn" type="submit">Dịch</button>
+        </form>
+
+        <div class="dock-controls-row">
+          <div class="control-capsule">
+            <!-- Speaker Auto-Readout Toggle -->
+            <button id="btn-dock-mute" class="dock-mute-btn" type="button" title="Bật / Tắt tự động đọc to bản dịch" aria-label="Bật tắt âm thanh">
+              <svg id="icon-speaker-off" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/>
+                <line x1="22" y1="9" x2="16" y2="15"/>
+                <line x1="16" y1="9" x2="22" y2="15"/>
+              </svg>
+              <svg id="icon-speaker-on" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" hidden>
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/>
+                <path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+                <path d="M18.8 5.5a9.5 9.5 0 0 1 0 13"/>
+              </svg>
+            </button>
+
+            <!-- Pause / Resume Live Listening -->
+            <button id="btn-dock-pause" class="dock-pause-btn" type="button" title="Tạm dừng / Tiếp tục nghe" aria-label="Tạm dừng hoặc tiếp tục">
+              <svg id="icon-pause" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="5" width="4" height="14" rx="1.5"/>
+                <rect x="14" y="5" width="4" height="14" rx="1.5"/>
+              </svg>
+              <svg id="icon-resume" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" hidden>
+                <polygon points="7 5 19 12 7 19 7 5"/>
+              </svg>
+            </button>
+
+            <!-- Red Stop Button -->
+            <button id="btn-dock-stop" class="dock-stop-btn" type="button" title="Kết thúc phiên và về màn hình chính" aria-label="Dừng phiên dịch">
+              <span class="stop-square"></span>
+            </button>
+          </div>
+
+          <!-- Right Floating Orange Mascot / Keyboard Toggle Button -->
+          <button id="btn-toggle-keyboard" class="assistant-fab is-active" type="button" title="Ẩn / Hiện khung gõ bàn phím nhanh" aria-label="Bàn phím nhập nhanh">
+            <svg width="26" height="26" viewBox="0 0 36 36" fill="none">
+              <path d="M18 5L22.5 9.5L28 8.5L27.5 14.5L31 19L27 23.5L25 28L18 29.5L11 28L9 23.5L5 19L8.5 14.5L8 8.5L13.5 9.5L18 5Z" fill="url(#fabGrad)"/>
+              <circle cx="18" cy="18" r="6.5" fill="#FFFFFF"/>
+              <line x1="16" y1="16.5" x2="16" y2="19.5" stroke="#EE5A36" stroke-width="2" stroke-linecap="round"/>
+              <line x1="20" y1="16.5" x2="20" y2="19.5" stroke="#EE5A36" stroke-width="2" stroke-linecap="round"/>
+              <defs>
+                <linearGradient id="fabGrad" x1="18" y1="5" x2="18" y2="30" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FF8C3B"/>
+                  <stop offset="1" stop-color="#EB5038"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- ================================================================
+           MENU BOTTOM SHEET (☰)
+           ================================================================ -->
+      <div id="menu-backdrop" class="overlay-backdrop" hidden>
+        <div class="bottom-sheet" role="dialog" aria-label="Menu cặp ngôn ngữ và tiện ích">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h2>Cặp ngôn ngữ &amp; Phiên dịch</h2>
+            <button id="btn-close-menu" class="mini-icon-action" type="button" aria-label="Đóng">✕</button>
+          </div>
+
+          <div class="menu-list">
+            <button class="menu-action-item quick-pair-item" type="button" data-a="vi" data-b="zh-Hans">
+              <span>🇻🇳 Tiếng Việt ⇄ 🇨🇳 Tiếng Trung (Giản thể)</span>
+              <span>VI ⇄ ZH</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="vi" data-b="ja">
+              <span>🇻🇳 Tiếng Việt ⇄ 🇯🇵 Tiếng Nhật</span>
+              <span>VI ⇄ JA</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="vi" data-b="ko">
+              <span>🇻🇳 Tiếng Việt ⇄ 🇰🇷 Tiếng Hàn</span>
+              <span>VI ⇄ KO</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="vi" data-b="en">
+              <span>🇻🇳 Tiếng Việt ⇄ 🇬🇧 Tiếng Anh</span>
+              <span>VI ⇄ EN</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="en" data-b="zh-Hans">
+              <span>🇬🇧 Tiếng Anh ⇄ 🇨🇳 Tiếng Trung (Giản thể)</span>
+              <span>EN ⇄ ZH</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="en" data-b="ja">
+              <span>🇬🇧 Tiếng Anh ⇄ 🇯🇵 Tiếng Nhật</span>
+              <span>EN ⇄ JA</span>
+            </button>
+            <button class="menu-action-item quick-pair-item" type="button" data-a="en" data-b="ko">
+              <span>🇬🇧 Tiếng Anh ⇄ 🇰🇷 Tiếng Hàn</span>
+              <span>EN ⇄ KO</span>
+            </button>
+            <button id="btn-menu-sample" class="menu-action-item" type="button">
+              <span>✨ Chèn hội thoại mẫu 2 chiều (Việt ⇄ Trung)</span>
+              <span>Thử ngay</span>
+            </button>
+            <button id="btn-menu-copy-all" class="menu-action-item" type="button">
+              <span>📋 Sao chép toàn bộ bản ghi hội thoại</span>
+              <span>Copy</span>
+            </button>
+            <button id="btn-menu-clear-all" class="menu-action-item" type="button">
+              <span>🗑️ Xóa sạch hội thoại hiện tại</span>
+              <span>Xóa</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================
+           SETTINGS BOTTOM SHEET (Sliders Icon)
+           ================================================================ -->
+      <div id="settings-backdrop" class="overlay-backdrop" hidden>
+        <div class="bottom-sheet" role="dialog" aria-label="Cài đặt ứng dụng">
+          <div class="sheet-handle"></div>
+          <div class="sheet-header">
+            <h2>Cài đặt ứng dụng</h2>
+            <button id="btn-close-settings" class="mini-icon-action" type="button" aria-label="Đóng">✕</button>
+          </div>
+
+          <div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Nhận diện giọng nói</strong>
+                <span>Kết hợp Cloud &amp; AI nghe rõ cả 2 chiều tự động</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-rec-dual" class="is-on" type="button">Song ngữ</button>
+                <button id="set-rec-browser" type="button">Google Chuẩn</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Mô hình AI song ngữ</strong>
+                <span>Whisper Small rõ dấu tiếng Việt &amp; Trung/Nhật/Hàn</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-model-small" class="is-on" type="button">Chính xác cao</button>
+                <button id="set-model-base" type="button">Nhẹ</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Phiên âm (Pinyin / Romaji / Hàn)</strong>
+                <span>Hiển thị cách đọc cho tiếng Trung, Nhật, Hàn</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-py-on" class="is-on" type="button">Bật</button>
+                <button id="set-py-off" type="button">Tắt</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Hệ chữ Tiếng Trung</strong>
+                <span>Áp dụng cho dịch và nhận diện</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-zh-hans" class="is-on" type="button">Giản thể</button>
+                <button id="set-zh-hant" type="button">Phồn thể</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">
+                <strong>Cỡ chữ hội thoại</strong>
+                <span>Tăng kích thước chữ để dễ nhìn từ xa</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-font-normal" class="is-on" type="button">Vừa</button>
+                <button id="set-font-large" type="button">Lớn</button>
+              </div>
+            </div>
+
+            <div class="setting-row" style="border-bottom:none;">
+              <div class="setting-label">
+                <strong>Giao diện nền</strong>
+                <span>Nền kem dịu mắt hoặc chế độ ban đêm</span>
+              </div>
+              <div class="pill-segment">
+                <button id="set-theme-light" class="is-on" type="button">Kem sáng</button>
+                <button id="set-theme-dark" type="button">Tối</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toast Feedback Pill -->
+      <div id="toast-pill" class="toast-pill" role="status" aria-live="polite"></div>
+
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
