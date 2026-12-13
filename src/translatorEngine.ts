@@ -483,6 +483,7 @@ function buildTranslationResult(
 export interface TranslatePairOpts {
   signal?: AbortSignal;
   showPinyin?: boolean;
+  fastInterim?: boolean;
   onFastText?: (fastText: string) => void;
 }
 
@@ -492,7 +493,7 @@ export async function translatePair(
   tgtCode: LangCode,
   opts: TranslatePairOpts = {}
 ): Promise<TranslationResult> {
-  const { signal, onFastText, showPinyin = true } = opts;
+  const { signal, onFastText, showPinyin = true, fastInterim = false } = opts;
 
   const clean = text.trim();
   if (!clean) {
@@ -509,7 +510,10 @@ export async function translatePair(
     return hit;
   }
 
-  const needsRoman = showPinyin && Boolean(LANGS[srcCode]?.hasRoman || LANGS[tgtCode]?.hasRoman);
+  // During live speech streaming (fastInterim), never wait extra 1200ms for gtx romanization;
+  // resolve immediately on whichever endpoint (gtx or clients5) responds first!
+  const needsRoman =
+    !fastInterim && showPinyin && Boolean(LANGS[srcCode]?.hasRoman || LANGS[tgtCode]?.hasRoman);
 
   try {
     const gtxCtrl = new AbortController();
@@ -532,7 +536,10 @@ export async function translatePair(
         gtxCtrl.abort();
         c5Ctrl.abort();
         const out = buildTranslationResult(winner, clean, srcCode, tgtCode);
-        setCache(key, out);
+        // Only cache full results (or non-roman pairs) so final utterances still get full Pinyin/Romaji
+        if (!fastInterim || !showPinyin || (!LANGS[srcCode]?.hasRoman && !LANGS[tgtCode]?.hasRoman) || out.pinyin) {
+          setCache(key, out);
+        }
         return out;
       }
 
@@ -771,6 +778,24 @@ export function encodeWav16kBase64(samples: Float32Array): string {
     offset += 2;
   }
 
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunkSize = 0x2000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, Math.min(i + chunkSize, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+export function encodePcm16kBase64(samples: Float32Array): string {
+  const numSamples = samples.length;
+  const buffer = new ArrayBuffer(numSamples * 2);
+  const view = new DataView(buffer);
+  for (let i = 0; i < numSamples; i++) {
+    const raw = Number.isFinite(samples[i]) ? samples[i] : 0;
+    const clamped = Math.max(-1, Math.min(1, raw));
+    view.setInt16(i * 2, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+  }
   const bytes = new Uint8Array(buffer);
   let binary = "";
   const chunkSize = 0x2000;

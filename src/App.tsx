@@ -8,6 +8,7 @@ import {
   VI_DIACRITIC_RE,
   VI_WORDS_RE,
   detectDirection,
+  encodePcm16kBase64,
   encodeWav16kBase64,
   fam,
   fetchClients5,
@@ -84,6 +85,7 @@ interface InterimDraft {
   tgtLang: LangCode;
   original: string;
   translated: string;
+  pinyin: string;
 }
 
 const QUICK_PAIRS: Array<{ a: LangCode; b: LangCode; label: string; code: string }> = [
@@ -166,6 +168,31 @@ function pickBestSpeechAlternative(
   return { transcript: bestTranscript, confidence: bestConfidence };
 }
 
+function smartJoinChunk(existing: string, incomingRaw: string): string {
+  if (!incomingRaw) return existing;
+  const incomingTrim = incomingRaw.trim();
+  if (!incomingTrim) return existing;
+  if (!existing) return incomingTrim;
+
+  // Cumulative replacement if backend sent the full phrase so far
+  if (incomingTrim.startsWith(existing)) return incomingTrim;
+
+  const lastChar = existing[existing.length - 1];
+  const firstChar = incomingTrim[0];
+  const isCjkOrPunct =
+    /[\u3040-\u9FFF\uAC00-\uD7AF]/.test(lastChar) ||
+    /[\u3040-\u9FFF\uAC00-\uD7AF.,!?;:。，！？、]/.test(firstChar);
+
+  // Preserve subword continuations when incomingRaw has no leading space and isn't a separate word
+  if (isCjkOrPunct) {
+    return `${existing}${incomingTrim}`;
+  }
+  if (!/^\s/.test(incomingRaw) && /[A-Za-zÀ-ỹ]$/.test(lastChar) && /^[a-zà-ỹ]/.test(firstChar)) {
+    return `${existing}${incomingTrim}`;
+  }
+  return `${existing} ${incomingTrim}`.replace(/\s+/g, " ").trim();
+}
+
 export default function App() {
   const initialLangs = getInitialLangs();
   const savedEngine = safeGetStorage("hc_rec_engine_v3");
@@ -238,16 +265,23 @@ export default function App() {
     micShouldRun
   };
 
-  const streamStageRef = useRef<HTMLElement | null>(null);
+  const topPaneScrollRef = useRef<HTMLDivElement | null>(null);
+  const bottomPaneScrollRef = useRef<HTMLDivElement | null>(null);
   const quickInputRef = useRef<HTMLInputElement | null>(null);
   const sessionStartedAtRef = useRef<number>(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const utteranceTxSeqRef = useRef<Map<string, number>>(new Map());
   const utteranceStoreRef = useRef<Map<string, UtteranceItem>>(new Map());
 
-  const interimAbortRef = useRef<AbortController | null>(null);
-  const lastInterimTextRef = useRef<string>("");
-  const lastInterimTransAtRef = useRef<number>(0);
+  const interimDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const interimDraftRef = useRef<InterimDraft | null>(null);
+  const interimEpochRef = useRef<number>(0);
+  const interimReqSeqRef = useRef<number>(0);
+  const interimAppliedSeqRef = useRef<number>(0);
+  const interimInFlightRef = useRef<number>(0);
+  const interimLastSentTextRef = useRef<string>("");
+  const interimLastSentAtRef = useRef<number>(0);
+  const interimPendingRef = useRef<{ text: string; src: LangCode; tgt: LangCode } | null>(null);
 
   const quickPrewarmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quickPrewarmAbortRef = useRef<AbortController | null>(null);
@@ -260,6 +294,9 @@ export default function App() {
   const sourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
   const muteGainNodeRef = useRef<GainNode | null>(null);
+  const liveWsRef = useRef<WebSocket | null>(null);
+  const liveCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const liveFinalBufferRef = useRef<string>("");
   const manualFlushRef = useRef<(() => void) | null>(null);
   const ttsMuteUntilRef = useRef<number>(0);
   const activeSessionTokenRef = useRef<number>(0);
@@ -267,14 +304,20 @@ export default function App() {
   const aiErrorCountRef = useRef<number>(0);
 
   const startCloudSpeechRecognizerRef = useRef<() => boolean>(() => false);
+  const startAiVadCaptureRef = useRef<() => Promise<void>>(async () => {});
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
   useEffect(() => {
-    if (screen === "stream" && streamStageRef.current) {
-      streamStageRef.current.scrollTop = streamStageRef.current.scrollHeight;
+    if (screen === "stream") {
+      if (topPaneScrollRef.current) {
+        topPaneScrollRef.current.scrollTop = topPaneScrollRef.current.scrollHeight;
+      }
+      if (bottomPaneScrollRef.current) {
+        bottomPaneScrollRef.current.scrollTop = bottomPaneScrollRef.current.scrollHeight;
+      }
     }
   }, [utterances, interimDraft, isUserSpeaking, inFlightCount, screen]);
 
@@ -342,16 +385,86 @@ export default function App() {
   );
 
   const clearInterimCard = useCallback(() => {
-    if (interimAbortRef.current) {
-      interimAbortRef.current.abort();
-      interimAbortRef.current = null;
+    interimEpochRef.current += 1;
+    if (interimDebounceTimerRef.current) {
+      clearTimeout(interimDebounceTimerRef.current);
+      interimDebounceTimerRef.current = null;
     }
-    lastInterimTextRef.current = "";
+    interimPendingRef.current = null;
+    interimLastSentTextRef.current = "";
+    interimDraftRef.current = null;
     setInterimDraft(null);
   }, []);
 
+  // Non-aborting monotonic overlapping pipeline:
+  // Never cancels in-flight translations while speaking, allowing up to 2 staggered
+  // concurrent fastInterim requests so the bottom translation flows 1-to-1 with live speech!
+  const pumpInterimPipeline = useCallback(() => {
+    const pending = interimPendingRef.current;
+    if (!pending) return;
+
+    const now = performance.now();
+    const elapsed = now - interimLastSentAtRef.current;
+    const inFlight = interimInFlightRef.current;
+
+    if (pending.text === interimLastSentTextRef.current) {
+      interimPendingRef.current = null;
+      return;
+    }
+
+    // Max 2 overlapping flights; allow 2nd slot after 95ms so responses stream continuously
+    if (inFlight >= 2 || (inFlight === 1 && elapsed < 95)) {
+      if (!interimDebounceTimerRef.current) {
+        const waitMs = inFlight >= 2 ? 80 : Math.max(25, 95 - elapsed);
+        interimDebounceTimerRef.current = setTimeout(() => {
+          interimDebounceTimerRef.current = null;
+          pumpInterimPipeline();
+        }, waitMs);
+      }
+      return;
+    }
+
+    interimPendingRef.current = null;
+    interimLastSentTextRef.current = pending.text;
+    interimLastSentAtRef.current = now;
+    interimInFlightRef.current += 1;
+
+    const epoch = interimEpochRef.current;
+    const seq = ++interimReqSeqRef.current;
+
+    translatePair(pending.text, pending.src, pending.tgt, {
+      fastInterim: true,
+      showPinyin: stateRef.current.showPinyin
+    })
+      .then((res) => {
+        if (epoch !== interimEpochRef.current) return;
+        if (seq < interimAppliedSeqRef.current) return;
+        if (!res.text) return;
+        interimAppliedSeqRef.current = seq;
+        setInterimDraft((prev) => {
+          if (!prev) return prev;
+          const updated: InterimDraft = {
+            ...prev,
+            translated: res.text,
+            pinyin: res.pinyin || prev.pinyin
+          };
+          interimDraftRef.current = updated;
+          return updated;
+        });
+      })
+      .catch(() => {
+        // Ignore transient interim translation failures
+      })
+      .finally(() => {
+        interimInFlightRef.current = Math.max(0, interimInFlightRef.current - 1);
+        if (epoch === interimEpochRef.current && interimPendingRef.current) {
+          pumpInterimPipeline();
+        }
+      });
+  }, []);
+
   const updateInterimDraft = useCallback(
-    async (rawText: string, audioLangHint?: string | null) => {
+    (rawText: string, audioLangHint?: string | null) => {
       const text = rawText.trim();
       if (!text) return;
       ensureSessionStarted();
@@ -359,42 +472,30 @@ export default function App() {
       const cur = stateRef.current;
       const dir = detectDirection(text, cur.langB, cur.langA, audioLangHint);
 
-      setInterimDraft((prev) => ({
+      const prevDraft = interimDraftRef.current;
+      const sameDirection =
+        prevDraft && prevDraft.srcLang === dir.src && prevDraft.tgtLang === dir.tgt;
+
+      const nextDraft: InterimDraft = {
         speaker: dir.speaker,
         srcLang: dir.src,
         tgtLang: dir.tgt,
         original: text,
-        translated: prev ? prev.translated : "Đang dịch trực tiếp..."
-      }));
+        translated:
+          sameDirection &&
+          prevDraft.translated &&
+          prevDraft.translated !== "Đang dịch trực tiếp..."
+            ? prevDraft.translated
+            : "Đang dịch trực tiếp...",
+        pinyin: sameDirection ? prevDraft.pinyin : ""
+      };
+      interimDraftRef.current = nextDraft;
+      setInterimDraft(nextDraft);
 
-      const now = performance.now();
-      if (text === lastInterimTextRef.current && now - lastInterimTransAtRef.current < 280) return;
-      if (now - lastInterimTransAtRef.current < 260) return;
-
-      lastInterimTransAtRef.current = now;
-      lastInterimTextRef.current = text;
-      if (interimAbortRef.current) interimAbortRef.current.abort();
-      const ctrl = new AbortController();
-      interimAbortRef.current = ctrl;
-
-      try {
-        const res = await translatePair(text, dir.src, dir.tgt, {
-          signal: ctrl.signal,
-          showPinyin: cur.showPinyin,
-          onFastText: (fastText) => {
-            if (!ctrl.signal.aborted) {
-              setInterimDraft((prev) => (prev ? { ...prev, translated: fastText } : prev));
-            }
-          }
-        });
-        if (!ctrl.signal.aborted && res.text) {
-          setInterimDraft((prev) => (prev ? { ...prev, translated: res.text } : prev));
-        }
-      } catch {
-        // Ignore aborted interim translations
-      }
+      interimPendingRef.current = { text, src: dir.src, tgt: dir.tgt };
+      pumpInterimPipeline();
     },
-    [ensureSessionStarted]
+    [ensureSessionStarted, pumpInterimPipeline]
   );
 
   const runTranslationForUtterance = useCallback(
@@ -460,6 +561,9 @@ export default function App() {
       const text = rawText.trim();
       if (!text || isCorruptedTranscript(text)) return null;
       ensureSessionStarted();
+
+      // Snapshot already-computed live translation so committing feels instant with zero flicker
+      const prevInterim = interimDraftRef.current;
       clearInterimCard();
 
       const cur = stateRef.current;
@@ -468,6 +572,13 @@ export default function App() {
       const dir = detectDirection(text, effLangB, effLangA, metaOpts?.audioLangHint);
       const timeLabel = customElapsedStr || formatElapsed(Date.now() - sessionStartedAtRef.current);
 
+      const reuseLiveTx =
+        prevInterim &&
+        prevInterim.srcLang === dir.src &&
+        prevInterim.tgtLang === dir.tgt &&
+        prevInterim.translated &&
+        prevInterim.translated !== "Đang dịch trực tiếp...";
+
       const item: UtteranceItem = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         speaker: dir.speaker,
@@ -475,8 +586,8 @@ export default function App() {
         srcLang: dir.src,
         tgtLang: dir.tgt,
         original: text,
-        translated: "Đang dịch...",
-        pinyin: ""
+        translated: reuseLiveTx ? prevInterim.translated : "Đang dịch...",
+        pinyin: reuseLiveTx ? prevInterim.pinyin : ""
       };
 
       utteranceStoreRef.current.set(item.id, item);
@@ -489,6 +600,24 @@ export default function App() {
   const stopVadAudioCapture = useCallback(() => {
     manualFlushRef.current = null;
     setIsUserSpeaking(false);
+    if (liveCommitTimerRef.current) {
+      clearTimeout(liveCommitTimerRef.current);
+      liveCommitTimerRef.current = null;
+    }
+    liveFinalBufferRef.current = "";
+    if (liveWsRef.current) {
+      const ws = liveWsRef.current;
+      liveWsRef.current = null;
+      try {
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        ws.close();
+      } catch {
+        // Ignore
+      }
+    }
     if (processorNodeRef.current) {
       try {
         processorNodeRef.current.onaudioprocess = null;
@@ -598,16 +727,20 @@ export default function App() {
             }
 
             const errData = (await res.json().catch(() => ({}))) as { error?: string };
-            if (res.status === 503) {
+            if (res.status === 503 || res.status === 429) {
               return {
                 text: "",
                 fatal: true,
-                errorMsg: errData.error || "Chưa sẵn sàng AI nhận diện giọng nói"
+                errorMsg:
+                  errData.error ||
+                  (res.status === 429
+                    ? "Đã đạt giới hạn tốc độ AI — tự chuyển sang Google Chuẩn"
+                    : "Chưa sẵn sàng AI nhận diện giọng nói")
               };
             }
 
             lastErrorMsg = errData.error || `Lỗi máy chủ (${res.status})`;
-            const retryable = res.status === 429 || res.status >= 500;
+            const retryable = res.status >= 500;
             if (!retryable || attempt === 1) {
               return { text: "", errorMsg: lastErrorMsg };
             }
@@ -905,6 +1038,281 @@ export default function App() {
     }
   }, [sendSegmentToCloudAI, showToast, stopVadAudioCapture]);
 
+  startAiVadCaptureRef.current = startAiVadCapture;
+
+  // Primary Song ngữ AI mode: 1 persistent WebSocket to /api/live-transcribe (gemini-3.5-transcribe-live)
+  // Streams real-time word-by-word interim & final transcripts without hitting per-utterance RPM limits!
+  const startAiLiveStream = useCallback(async () => {
+    if (mediaStreamRef.current || liveWsRef.current) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      const hasSR = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+      if (hasSR) {
+        startCloudSpeechRecognizerRef.current();
+        return;
+      }
+      stateRef.current.micShouldRun = false;
+      setMicShouldRun(false);
+      setShowKeyboard(true);
+      showToast("Trình duyệt không hỗ trợ micro — bạn có thể gõ trực tiếp");
+      return;
+    }
+
+    const sessionToken = activeSessionTokenRef.current;
+
+    try {
+      // Keep echoCancellation & autoGainControl ON, disable aggressive noiseSuppression
+      // so fast/soft opening syllables are never clipped on mobile microphones
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: false,
+          autoGainControl: true
+        }
+      });
+
+      const cur = stateRef.current;
+      if (
+        activeSessionTokenRef.current !== sessionToken ||
+        !cur.micShouldRun ||
+        cur.isPaused ||
+        cur.screen !== "stream"
+      ) {
+        for (const t of stream.getTracks()) {
+          try {
+            t.stop();
+          } catch {
+            // Ignore
+          }
+        }
+        return;
+      }
+
+      mediaStreamRef.current = stream;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) {
+        stopVadAudioCapture();
+        return;
+      }
+
+      let ctx: AudioContext;
+      try {
+        ctx = new Ctx({ sampleRate: 16000 });
+      } catch {
+        ctx = new Ctx();
+      }
+      audioCtxRef.current = ctx;
+      if (ctx.state === "suspended") {
+        await ctx.resume();
+      }
+
+      const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const pairSpeechCodes = Array.from(
+        new Set([LANGS[cur.langB].speech, LANGS[cur.langA].speech])
+      ).join(",");
+      const ws = new WebSocket(
+        `${wsProto}//${window.location.host}/api/live-transcribe?langs=${encodeURIComponent(pairSpeechCodes)}`
+      );
+      liveWsRef.current = ws;
+
+      let wsOpened = false;
+      let fellBack = false;
+      let speakingDecayTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const commitLiveBuffer = () => {
+        if (liveCommitTimerRef.current) {
+          clearTimeout(liveCommitTimerRef.current);
+          liveCommitTimerRef.current = null;
+        }
+        const text = (
+          liveFinalBufferRef.current.trim() ||
+          interimDraftRef.current?.original?.trim() ||
+          ""
+        ).trim();
+        liveFinalBufferRef.current = "";
+        if (!text || isCorruptedTranscript(text)) return;
+        setLiveListeningLabel(null);
+        addUtterance(text);
+      };
+
+      manualFlushRef.current = commitLiveBuffer;
+
+      const fallbackFromLive = (reasonIsQuota: boolean) => {
+        if (fellBack || activeSessionTokenRef.current !== sessionToken) return;
+        fellBack = true;
+        if (speakingDecayTimer) clearTimeout(speakingDecayTimer);
+        stopVadAudioCapture();
+        const latest = stateRef.current;
+        if (!latest.micShouldRun || latest.isPaused || latest.screen !== "stream") return;
+
+        if (reasonIsQuota) {
+          const hasSR = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+          if (hasSR) {
+            stateRef.current.recEngine = "browser";
+            setRecEngine("browser");
+            safeSetStorage("hc_rec_engine_v3", "browser");
+            showToast("Đã tự chuyển sang Google Chuẩn để nhận diện mượt");
+            startCloudSpeechRecognizerRef.current();
+            return;
+          }
+        }
+        // Fallback to HTTP VAD (/api/transcribe powered by gemini-3.5-flash-lite)
+        startAiVadCaptureRef.current();
+      };
+
+      const connectWatchdog = setTimeout(() => {
+        if (!wsOpened && !fellBack && activeSessionTokenRef.current === sessionToken) {
+          fallbackFromLive(false);
+        }
+      }, 6000);
+
+      ws.onopen = () => {
+        wsOpened = true;
+        clearTimeout(connectWatchdog);
+      };
+
+      ws.onmessage = (event) => {
+        if (activeSessionTokenRef.current !== sessionToken) return;
+        try {
+          const msg = JSON.parse(String(event.data || "{}")) as {
+            type?: string;
+            text?: string;
+            quota?: boolean;
+            fatal?: boolean;
+          };
+
+          if (msg.type === "interim" && msg.text) {
+            const combined = smartJoinChunk(liveFinalBufferRef.current, msg.text);
+            if (combined && !isCorruptedTranscript(combined)) {
+              updateInterimDraft(combined);
+            }
+          } else if (msg.type === "final" && msg.text) {
+            const merged = smartJoinChunk(liveFinalBufferRef.current, msg.text);
+            if (merged) {
+              liveFinalBufferRef.current = merged;
+              if (!isCorruptedTranscript(merged)) {
+                updateInterimDraft(merged);
+              }
+              if (liveCommitTimerRef.current) clearTimeout(liveCommitTimerRef.current);
+              const commitWaitMs = stateRef.current.vadSpeed === "natural" ? 1350 : 900;
+              if (/[.!?。！？]$/.test(merged)) {
+                commitLiveBuffer();
+              } else {
+                liveCommitTimerRef.current = setTimeout(commitLiveBuffer, commitWaitMs);
+              }
+            }
+          } else if (msg.type === "turnComplete") {
+            if (liveFinalBufferRef.current.trim()) {
+              commitLiveBuffer();
+            }
+          } else if (msg.type === "error") {
+            clearTimeout(connectWatchdog);
+            fallbackFromLive(Boolean(msg.quota || msg.fatal));
+          }
+        } catch {
+          // Ignore malformed WS frames
+        }
+      };
+
+      ws.onerror = () => {
+        clearTimeout(connectWatchdog);
+        fallbackFromLive(false);
+      };
+
+      ws.onclose = () => {
+        clearTimeout(connectWatchdog);
+        if (liveFinalBufferRef.current.trim()) {
+          commitLiveBuffer();
+        }
+        if (!fellBack && activeSessionTokenRef.current === sessionToken) {
+          const latest = stateRef.current;
+          if (latest.micShouldRun && !latest.isPaused && latest.screen === "stream") {
+            fallbackFromLive(false);
+          }
+        }
+      };
+
+      // Smaller 64ms/42ms PCM frames cut audio transport latency in half for snappier onset
+      const bufSize = ctx.sampleRate <= 24000 ? 1024 : 2048;
+      const sourceNode = ctx.createMediaStreamSource(stream);
+      const processorNode = ctx.createScriptProcessor(bufSize, 1, 1);
+      const muteGainNode = ctx.createGain();
+      muteGainNode.gain.value = 0;
+
+      sourceNodeRef.current = sourceNode;
+      processorNodeRef.current = processorNode;
+      muteGainNodeRef.current = muteGainNode;
+
+      processorNode.onaudioprocess = (e: AudioProcessingEvent) => {
+        const latest = stateRef.current;
+        if (
+          activeSessionTokenRef.current !== sessionToken ||
+          !latest.micShouldRun ||
+          latest.isPaused ||
+          latest.screen !== "stream"
+        ) {
+          return;
+        }
+
+        const ttsActive =
+          "speechSynthesis" in window &&
+          (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+        if (ttsActive) {
+          ttsMuteUntilRef.current = performance.now() + 550;
+          return;
+        }
+        if (performance.now() < ttsMuteUntilRef.current) return;
+
+        const raw = e.inputBuffer.getChannelData(0);
+        const frame16k = resampleTo16k(raw, ctx.sampleRate);
+
+        let sumSq = 0;
+        for (let i = 0; i < frame16k.length; i++) {
+          sumSq += frame16k[i] * frame16k[i];
+        }
+        const rms = Math.sqrt(sumSq / frame16k.length);
+        if (rms > 0.008) {
+          setIsUserSpeaking(true);
+          if (speakingDecayTimer) clearTimeout(speakingDecayTimer);
+          speakingDecayTimer = setTimeout(() => setIsUserSpeaking(false), 650);
+        }
+
+        if (ws.readyState === WebSocket.OPEN) {
+          const audio = encodePcm16kBase64(frame16k);
+          try {
+            ws.send(JSON.stringify({ audio }));
+          } catch {
+            // Ignore send failure
+          }
+        }
+      };
+
+      sourceNode.connect(processorNode);
+      processorNode.connect(muteGainNode);
+      muteGainNode.connect(ctx.destination);
+    } catch (err) {
+      stopVadAudioCapture();
+      const errName = err instanceof Error ? err.name : "";
+      if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+        stateRef.current.micShouldRun = false;
+        setMicShouldRun(false);
+        setShowKeyboard(true);
+        setTimeout(() => quickInputRef.current?.focus(), 40);
+        showToast("Chưa cấp quyền micro — bạn có thể gõ trực tiếp bên dưới");
+      } else {
+        const hasSR = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+        if (hasSR) {
+          startCloudSpeechRecognizerRef.current();
+        } else {
+          stateRef.current.micShouldRun = false;
+          setMicShouldRun(false);
+          setShowKeyboard(true);
+          showToast("Không mở được micro — bạn có thể gõ trực tiếp bên dưới");
+        }
+      }
+    }
+  }, [addUtterance, showToast, stopVadAudioCapture, updateInterimDraft]);
+
   // Native Browser SpeechRecognition (Google Chuẩn — single-language streaming, zero mic conflict)
   const startCloudSpeechRecognizer = useCallback((): boolean => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -961,7 +1369,6 @@ export default function App() {
             }
           }
           if (interim.trim()) {
-            setLiveListeningLabel(interim.trim());
             updateInterimDraft(interim.trim(), LANGS[listenLang].whisper);
           }
         };
@@ -995,7 +1402,7 @@ export default function App() {
             latest.screen === "stream"
           ) {
             if (srRestartTimerRef.current) clearTimeout(srRestartTimerRef.current);
-            srRestartTimerRef.current = setTimeout(launchRecognizer, 160);
+            srRestartTimerRef.current = setTimeout(launchRecognizer, 40);
           }
         };
 
@@ -1049,11 +1456,11 @@ export default function App() {
         return;
       }
 
-      // Default "Song ngữ AI" mode: fast adaptive 16kHz VAD -> Cloud AI (/api/transcribe)
-      // Zero 250MB WASM download, zero Android mic conflict, true simultaneous 2-way listening!
-      startAiVadCapture();
+      // Default "Song ngữ AI" mode: real-time persistent Live WebSocket (/api/live-transcribe)
+      // with seamless fallback to /api/transcribe (gemini-3.5-flash-lite) and Google Chuẩn
+      startAiLiveStream();
     },
-    [startAiVadCapture, startCloudSpeechRecognizer, stopMicrophoneInstance]
+    [startAiLiveStream, startAiVadCapture, startCloudSpeechRecognizer, stopMicrophoneInstance]
   );
 
   // Warm up translation endpoints on load & cleanup on unmount
@@ -1080,6 +1487,7 @@ export default function App() {
     ensureSessionStarted();
     setIsPaused(false);
     if (withMic) {
+      setShowKeyboard(false);
       startMicrophone();
     } else {
       stateRef.current.micShouldRun = false;
@@ -1294,10 +1702,16 @@ export default function App() {
 
   const handleClearAll = () => {
     setMenuOpen(false);
+    if (liveCommitTimerRef.current) {
+      clearTimeout(liveCommitTimerRef.current);
+      liveCommitTimerRef.current = null;
+    }
+    liveFinalBufferRef.current = "";
+    clearInterimCard();
     utteranceStoreRef.current.clear();
     setUtterances([]);
     sessionStartedAtRef.current = 0;
-    showToast("Đã xóa hội thoại");
+    showToast("Đã xóa lịch sử trò chuyện");
   };
 
   const handleSetChineseScript = (scriptCode: "zh-Hans" | "zh-Hant") => {
@@ -1317,34 +1731,55 @@ export default function App() {
   const isHome = screen === "home";
   const isDual = listenSide === "BOTH" && recEngine === "hybrid";
   const activeSingleSide = listenSide === "BOTH" ? cloudActiveSide : listenSide;
+  const lastUtterance = utterances.length > 0 ? utterances[utterances.length - 1] : null;
+  const activeSrcLang: LangCode =
+    interimDraft?.srcLang ?? lastUtterance?.srcLang ?? (activeSingleSide === "B" ? langB : langA);
+  const activeTgtLang: LangCode =
+    interimDraft?.tgtLang ?? lastUtterance?.tgtLang ?? (activeSingleSide === "B" ? langA : langB);
 
-  const computedListeningText = (() => {
-    if (liveListeningLabel) return liveListeningLabel;
-    if (isPaused) return "Đã tạm dừng";
-    if (!micShouldRun) {
-      return `Sẵn sàng dịch (${LANGS[langB].code} ⇄ ${LANGS[langA].code})...`;
-    }
-    if (isUserSpeaking) {
-      return "Đang thu giọng nói...";
-    }
-    if (inFlightCount > 0) {
-      return "Đang nhận diện & dịch...";
-    }
-    if (isDual) {
-      return `Đang nghe song ngữ ${LANGS[langB].code} ⇄ ${LANGS[langA].code}...`;
-    }
-    const activeListenLang = activeSingleSide === "B" ? langB : langA;
-    return `Đang lắng nghe (${LANGS[activeListenLang].shortName})...`;
-  })();
-
-  const listeningRowClass = [
-    "listening-row",
-    isPaused ? "is-paused" : "",
-    !isPaused && isUserSpeaking ? "is-speaking" : "",
-    !isPaused && !isUserSpeaking && inFlightCount > 0 ? "is-processing" : ""
+  const waveBarsClass = [
+    "wave-bars",
+    isPaused || !micShouldRun ? "is-paused" : "",
+    !isPaused && (isUserSpeaking || Boolean(interimDraft)) ? "is-speaking" : ""
   ]
     .filter(Boolean)
     .join(" ");
+
+  const allInputText = [
+    ...utterances.map((u) => u.original),
+    ...(interimDraft?.original ? [interimDraft.original] : [])
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const allTranslatedText = [
+    ...utterances.map((u) => u.translated),
+    ...(interimDraft?.translated && interimDraft.translated !== "Đang dịch trực tiếp..."
+      ? [interimDraft.translated]
+      : [])
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const latestSpeakable =
+    interimDraft?.translated && interimDraft.translated !== "Đang dịch trực tiếp..."
+      ? { text: interimDraft.translated, lang: interimDraft.tgtLang }
+      : lastUtterance
+        ? { text: lastUtterance.translated, lang: lastUtterance.tgtLang }
+        : null;
+
+  const computedListeningText = (() => {
+    if (liveListeningLabel) return liveListeningLabel;
+    if (isPaused) return "Đã tạm dừng lắng nghe";
+    if (!micShouldRun) {
+      return `Nhập ${LANGS[langB].shortName} hoặc ${LANGS[langA].shortName} ở bên dưới...`;
+    }
+    if (isDual) {
+      return `Đang nghe song ngữ ${LANGS[langB].shortName} ⇄ ${LANGS[langA].shortName} — hãy bắt đầu nói...`;
+    }
+    const activeListenLang = activeSingleSide === "B" ? langB : langA;
+    return `Đang nghe ${LANGS[activeListenLang].shortName} — hãy bắt đầu nói...`;
+  })();
 
   return (
     <div className="viewport-wrap">
@@ -1430,6 +1865,33 @@ export default function App() {
           )}
 
           <div className="right-action-pill">
+            {isStream && (
+              <button
+                id="btn-clear-history"
+                className="pill-icon-btn"
+                type="button"
+                title="Xóa lịch sử trò chuyện"
+                aria-label="Xóa lịch sử trò chuyện"
+                onClick={handleClearAll}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  <path d="M10 11v6" />
+                  <path d="M14 11v6" />
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                </svg>
+              </button>
+            )}
             <button
               id="btn-pinyin-sparkle"
               className={`pill-icon-btn sparkle-btn${!showPinyin ? " is-off" : ""}`}
@@ -1777,84 +2239,157 @@ export default function App() {
           </main>
         )}
 
-        {/* SCREEN 2: ACTIVE LIVE 2-WAY STREAM */}
+        {/* SCREEN 2: SPLIT-SCREEN LIVE 2-WAY INTERPRETER */}
         {isStream && (
-          <main id="screen-stream" ref={streamStageRef} className="stream-stage">
-            <div id="utterance-list" className="utterance-list">
-              {utterances.map((item) => (
-                <article key={item.id} className="utterance-item">
-                  <div className="utterance-meta">
-                    <span className="utterance-meta-left">
-                      <span>
-                        Người nói {item.speaker} • {item.time}
-                      </span>
-                      <span className="utterance-dir-badge">
-                        {LANGS[item.srcLang].code} → {LANGS[item.tgtLang].code}
-                      </span>
-                      {item.txMs ? <span className="utterance-latency">{item.txMs}ms</span> : null}
-                    </span>
-                    <div className="utterance-actions">
-                      <button
-                        type="button"
-                        className="mini-icon-action"
-                        title="Nghe bản dịch"
+          <main id="screen-stream" className="stream-stage">
+            {/* TOP HALF: INPUT / SPOKEN LANGUAGE (CONTINUOUS FLOW) */}
+            <section
+              className={`split-pane split-pane-top${
+                !isPaused && (isUserSpeaking || Boolean(interimDraft)) ? " is-active-speaking" : ""
+              }`}
+              aria-label="Ngôn ngữ đang nói"
+            >
+              <div className="split-pane-header">
+                <div className="split-pane-title">
+                  <span
+                    className={`live-dot${isPaused || !micShouldRun ? " is-idle" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span>Ngôn ngữ nhập</span>
+                  <span className="split-pane-lang-pill">{LANGS[activeSrcLang].shortName}</span>
+                </div>
+                <div className="split-pane-actions">
+                  {(isUserSpeaking || Boolean(interimDraft)) && !isPaused && manualFlushRef.current && (
+                    <button
+                      type="button"
+                      className="listening-flush-btn"
+                      onClick={() => manualFlushRef.current?.()}
+                    >
+                      Chốt câu
+                    </button>
+                  )}
+                  <div className={waveBarsClass} aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                  <button
+                    type="button"
+                    className="mini-icon-action"
+                    title="Sao chép phần ngôn ngữ nhập"
+                    onClick={() => copyText(allInputText)}
+                  >
+                    📋
+                  </button>
+                </div>
+              </div>
+
+              <div ref={topPaneScrollRef} className="split-scroll-body">
+                {utterances.length === 0 && !interimDraft ? (
+                  <p className="split-placeholder">{computedListeningText}</p>
+                ) : (
+                  <>
+                    {utterances.map((item) => (
+                      <div key={item.id} className="split-turn">
+                        <p className="split-turn-text-input">{item.original}</p>
+                      </div>
+                    ))}
+                    {interimDraft && (
+                      <div id="live-interim-row" className="split-turn is-live">
+                        <p className="split-turn-text-input">
+                          {interimDraft.original}
+                          <span className="live-caret" aria-hidden="true" />
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </section>
+
+            {/* CENTER SPLIT DIVIDER */}
+            <div className="split-divider-bar" aria-hidden="true">
+              <span className="split-divider-line" />
+              <span className="split-divider-badge">
+                {inFlightCount > 0
+                  ? "Đang nhận diện..."
+                  : `${LANGS[activeSrcLang].code} ↓ ${LANGS[activeTgtLang].code}`}
+              </span>
+            </div>
+
+            {/* BOTTOM HALF: LIVE TRANSLATION (CONTINUOUS FLOW) */}
+            <section
+              className="split-pane split-pane-bottom"
+              aria-label="Bản dịch trực tiếp"
+            >
+              <div className="split-pane-header">
+                <div className="split-pane-title is-target">
+                  <span>Bản dịch</span>
+                  <span className="split-pane-lang-pill">{LANGS[activeTgtLang].shortName}</span>
+                </div>
+                <div className="split-pane-actions">
+                  <button
+                    type="button"
+                    className="mini-icon-action"
+                    title="Đọc bản dịch mới nhất"
+                    onClick={() => {
+                      if (latestSpeakable) {
+                        speakText(latestSpeakable.text, latestSpeakable.lang);
+                      } else {
+                        showToast("Chưa có bản dịch để đọc");
+                      }
+                    }}
+                  >
+                    🔊
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-icon-action"
+                    title="Sao chép toàn bộ bản dịch"
+                    onClick={() => copyText(allTranslatedText)}
+                  >
+                    📋
+                  </button>
+                </div>
+              </div>
+
+              <div ref={bottomPaneScrollRef} className="split-scroll-body">
+                {utterances.length === 0 && !interimDraft ? (
+                  <p className="split-placeholder">
+                    Bản dịch sẽ hiện và chạy trực tiếp theo giọng nói tại đây...
+                  </p>
+                ) : (
+                  <>
+                    {utterances.map((item) => (
+                      <div
+                        key={item.id}
+                        className="split-turn split-turn-clickable"
+                        title="Chạm để nghe câu dịch này"
                         onClick={() => speakText(item.translated, item.tgtLang)}
                       >
-                        🔊
-                      </button>
-                      <button
-                        type="button"
-                        className="mini-icon-action"
-                        title="Sao chép"
-                        onClick={() => copyText(`${item.original}\n${item.translated}`)}
-                      >
-                        📋
-                      </button>
-                    </div>
-                  </div>
-                  <p className="utterance-original">{item.original}</p>
-                  <p className="utterance-translated">{item.translated}</p>
-                  {showPinyin && item.pinyin ? (
-                    <p className="utterance-pinyin utterance-pinyin-stream">{item.pinyin}</p>
-                  ) : null}
-                </article>
-              ))}
-
-              {interimDraft && (
-                <article id="live-interim-row" className="utterance-item is-interim">
-                  <div className="utterance-meta">
-                    <span className="utterance-meta-left">
-                      Người nói {interimDraft.speaker} • Đang nói...
-                    </span>
-                    <span className="utterance-dir-badge">
-                      {LANGS[interimDraft.srcLang].code} → {LANGS[interimDraft.tgtLang].code}
-                    </span>
-                  </div>
-                  <p className="utterance-original">{interimDraft.original}</p>
-                  <p className="utterance-translated">{interimDraft.translated}</p>
-                </article>
-              )}
-            </div>
-
-            <div id="listening-row" className={listeningRowClass}>
-              <div className="wave-bars" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-                <span />
-                <span />
+                        <p className="split-turn-text-output">{item.translated}</p>
+                        {showPinyin && item.pinyin ? (
+                          <p className="utterance-pinyin">{item.pinyin}</p>
+                        ) : null}
+                      </div>
+                    ))}
+                    {interimDraft && (
+                      <div className="split-turn is-live">
+                        <p className="split-turn-text-output">
+                          {interimDraft.translated}
+                          <span className="live-caret" aria-hidden="true" />
+                        </p>
+                        {showPinyin && interimDraft.pinyin ? (
+                          <p className="utterance-pinyin">{interimDraft.pinyin}</p>
+                        ) : null}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
-              <span id="listening-text">{computedListeningText}</span>
-              {isUserSpeaking && !isPaused && (
-                <button
-                  type="button"
-                  className="listening-flush-btn"
-                  onClick={() => manualFlushRef.current?.()}
-                >
-                  Dịch ngay
-                </button>
-              )}
-            </div>
+            </section>
           </main>
         )}
 
