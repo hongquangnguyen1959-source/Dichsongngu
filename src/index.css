@@ -531,6 +531,12 @@ button {
   font-weight: 650;
   color: var(--ink-secondary);
   min-width: 0;
+  overflow: hidden;
+}
+
+.split-pane-label {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .split-pane-title.is-target {
@@ -545,6 +551,9 @@ button {
   font-size: 0.72rem;
   font-weight: 650;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .split-pane-title.is-target .split-pane-lang-pill {

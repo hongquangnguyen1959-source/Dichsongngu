@@ -127,6 +127,7 @@ export default async function handler(req: VercelReq, res: ServerResponse) {
   const prompt =
     `Transcribe the spoken human speech in this audio verbatim in its original spoken language. ` +
     `The speaker is speaking ${langHint}. ` +
+    `STRICTLY keep the exact spoken language — NEVER translate Vietnamese speech into Chinese or vice versa, even for place names or Sino-Vietnamese words (e.g., if the speaker says Vietnamese "Bắc Kinh", transcribe "Bắc Kinh", NEVER "北京"). ` +
     `Use accurate diacritics/characters matching the spoken language (if Simplified Chinese, use Simplified characters; if Traditional Chinese, use Traditional characters). ` +
     `Output ONLY the exact transcribed text with natural punctuation. ` +
     `Do NOT translate, do NOT add speaker labels, explanations, or timestamps. ` +

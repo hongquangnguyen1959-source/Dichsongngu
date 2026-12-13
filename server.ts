@@ -5,7 +5,13 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { createServer as createViteServer } from "vite";
 import { WebSocketServer, WebSocket } from "ws";
-import { GoogleGenAI, LiveServerMessage, Modality } from "@google/genai";
+import {
+  EndSensitivity,
+  GoogleGenAI,
+  LiveServerMessage,
+  Modality,
+  StartSensitivity
+} from "@google/genai";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,6 +27,43 @@ const LANG_LABEL_MAP: Record<string, string> = {
   ja: "Japanese (日本語)",
   ko: "Korean (한국어)"
 };
+
+function buildLiveTranscriptionInstruction(pairCodes: string[]): string {
+  const labels = Array.from(
+    new Set(
+      pairCodes
+        .map((c) => LANG_LABEL_MAP[c])
+        .filter((v): v is string => Boolean(v))
+    )
+  );
+  if (labels.length === 1) {
+    return (
+      `Transcribe spoken human speech verbatim in ${labels[0]} only. ` +
+      `Use accurate diacritics and natural punctuation. ` +
+      `Never translate into another language and never output unrelated languages.`
+    );
+  }
+  const activeDesc = labels.length >= 2 ? labels.join(" and ") : "Vietnamese (Tiếng Việt) and English";
+  return (
+    `Transcribe spoken human speech verbatim in its original spoken language only. ` +
+    `Active conversation languages: ${activeDesc}. ` +
+    `Strictly preserve the exact language spoken by the speaker with accurate diacritics and script ` +
+    `(never translate Vietnamese into Chinese or vice versa, even for place names like "Bắc Kinh"), ` +
+    `and never output unrelated languages outside the active conversation.`
+  );
+}
+
+function buildLiveVadConfig(speed?: string) {
+  return {
+    automaticActivityDetection: {
+      disabled: false,
+      startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_HIGH,
+      endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
+      prefixPaddingMs: 350,
+      silenceDurationMs: speed === "natural" ? 950 : 650
+    }
+  };
+}
 
 const SILENCE_NOISE_RE =
   /^(\[?silence\]?|\[?no speech\]?|\[?noise\]?|\[?music\]?|\[?applause\]?|\[?inaudible\]?|\(silence\)|\(music\)|\(nhạc\)|\(音楽\)|♪+|\d{1,2}:\d{2}(?::\d{2})?|[\s.,!?…\-_~'"()[\]【】「」・。、！？]+)$/i;
@@ -117,13 +160,27 @@ async function startServer() {
       return;
     }
 
-    const body = (req.body || {}) as { languageCodes?: unknown };
+    const body = (req.body || {}) as {
+      languageCodes?: unknown;
+      pair?: unknown;
+      speed?: unknown;
+    };
     const rawLangs = Array.isArray(body.languageCodes) ? body.languageCodes : [];
-    const languageCodes = rawLangs
+    const parsedLangs = rawLangs
       .filter((c): c is string => typeof c === "string")
       .map((c) => c.trim())
       .filter((c) => /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,4})?$/.test(c))
       .slice(0, 4);
+    // For bilingual auto-detection, pass [] so gemini-3.5-transcribe-live never biases
+    // toward whichever language happens to be listed first (e.g. zh-CN overriding vi-VN).
+    // Only pass a language code when the user explicitly locked a single language.
+    const languageCodes = parsedLangs.length === 1 ? parsedLangs : [];
+    const pairCodes = Array.isArray(body.pair)
+      ? body.pair.filter((c): c is string => typeof c === "string" && c in LANG_LABEL_MAP).slice(0, 2)
+      : [];
+    const speed = body.speed === "natural" ? "natural" : "fast";
+    const systemInstruction = buildLiveTranscriptionInstruction(pairCodes);
+    const realtimeInputConfig = buildLiveVadConfig(speed);
 
     const model = "models/gemini-3.5-transcribe-live";
     const now = Date.now();
@@ -137,6 +194,8 @@ async function startServer() {
             model,
             config: {
               responseModalities: [Modality.TEXT],
+              systemInstruction,
+              realtimeInputConfig,
               inputAudioTranscription: {
                 languageCodes
               }
@@ -153,7 +212,9 @@ async function startServer() {
       res.json({
         token: authToken.name,
         model,
-        languageCodes
+        languageCodes,
+        systemInstruction,
+        realtimeInputConfig
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -210,6 +271,7 @@ async function startServer() {
     const prompt =
       `Transcribe the spoken human speech in this audio verbatim in its original spoken language. ` +
       `The speaker is speaking ${langHint}. ` +
+      `STRICTLY keep the exact spoken language — NEVER translate Vietnamese speech into Chinese or vice versa, even for place names or Sino-Vietnamese words (e.g., if the speaker says Vietnamese "Bắc Kinh", transcribe "Bắc Kinh", NEVER "北京"). ` +
       `Use accurate diacritics/characters matching the spoken language (if Simplified Chinese, use Simplified characters; if Traditional Chinese, use Traditional characters). ` +
       `Output ONLY the exact transcribed text with natural punctuation. ` +
       `Do NOT translate, do NOT add speaker labels, explanations, or timestamps. ` +
@@ -331,20 +393,39 @@ async function startServer() {
       return;
     }
 
-    // Narrow Live API beam search strictly to the user's active language pair for faster,
-    // higher-accuracy recognition with zero dropped opening syllables
+    // For dual-language listening, leave languageCodes empty ([]) so gemini-3.5-transcribe-live
+    // uses unbiased automatic language detection instead of favoring the 1st listed language,
+    // while systemInstruction constrains output strictly to the active conversation pair.
     let languageCodes: string[] = [];
+    let pairCodes: string[] = [];
+    let vadSpeed = "fast";
     try {
       const parsedUrl = new URL(req.url || "/api/live-transcribe", "http://localhost");
       const langsParam = parsedUrl.searchParams.get("langs") || "";
-      languageCodes = langsParam
+      const parsedLangs = langsParam
         .split(",")
         .map((c) => c.trim())
         .filter((c) => /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,4})?$/.test(c))
         .slice(0, 4);
+      languageCodes = parsedLangs.length === 1 ? parsedLangs : [];
+
+      const pairParam = parsedUrl.searchParams.get("pair") || "";
+      pairCodes = pairParam
+        .split(",")
+        .map((c) => c.trim())
+        .filter((c) => c in LANG_LABEL_MAP)
+        .slice(0, 2);
+
+      if (parsedUrl.searchParams.get("speed") === "natural") {
+        vadSpeed = "natural";
+      }
     } catch {
       languageCodes = [];
+      pairCodes = [];
     }
+
+    const systemInstruction = buildLiveTranscriptionInstruction(pairCodes);
+    const realtimeInputConfig = buildLiveVadConfig(vadSpeed);
 
     let closed = false;
     let liveSession: Awaited<ReturnType<typeof liveAi.live.connect>> | null = null;
@@ -388,6 +469,8 @@ async function startServer() {
         model: "gemini-3.5-transcribe-live",
         config: {
           responseModalities: [Modality.TEXT],
+          systemInstruction,
+          realtimeInputConfig,
           inputAudioTranscription: {
             languageCodes
           }
@@ -419,16 +502,9 @@ async function startServer() {
               if (!/^\[?(silence|noise|music|inaudible)\]?$/i.test(finalRaw.trim())) {
                 safeWsSend(clientWs, { type: "final", text: finalRaw });
               }
-            } else if (!interimRaw && content?.modelTurn?.parts?.length) {
-              const partText = content.modelTurn.parts
-                .map((p) => (typeof p.text === "string" ? p.text : ""))
-                .join("");
-              if (partText.trim() && !/^\[?(silence|noise|music|inaudible)\]?$/i.test(partText.trim())) {
-                safeWsSend(clientWs, { type: "final", text: partText });
-              }
             }
 
-            if (content?.turnComplete) {
+            if (content?.turnComplete || content?.generationComplete) {
               safeWsSend(clientWs, { type: "turnComplete" });
             }
           },

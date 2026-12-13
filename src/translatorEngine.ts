@@ -1,3 +1,5 @@
+import { pinyin as computePinyin } from "pinyin-pro";
+
 export type LangCode = "vi" | "en" | "zh-Hans" | "zh-Hant" | "ja" | "ko";
 
 export interface LangInfo {
@@ -273,16 +275,58 @@ const OFFLINE_PHRASES: OfflinePhrase[] = [
   }
 ];
 
-const CHAR_PY: Record<string, string> = {
-  "你": "nǐ", "您": "nín", "好": "hǎo", "我": "wǒ", "们": "men", "們": "men", "他": "tā", "她": "tā", "的": "de", "是": "shì", "不": "bù", "在": "zài",
-  "有": "yǒu", "这": "zhè", "這": "zhè", "个": "gè", "個": "gè", "人": "rén", "哪": "nǎ", "呃": "è", "事": "shì", "中": "zhōng", "国": "guó", "國": "guó",
-  "文": "wén", "越": "yuè", "南": "nán", "语": "yǔ", "語": "yǔ", "英": "yīng", "明": "míng", "天": "tiān", "今": "jīn", "早": "zǎo", "上": "shàng",
-  "下": "xià", "午": "wǔ", "晚": "wǎn", "点": "diǎn", "點": "diǎn", "开": "kāi", "開": "kāi", "会": "huì", "會": "huì", "见": "jiàn", "見": "jiàn",
-  "谢": "xiè", "謝": "xiè", "请": "qǐng", "請": "qǐng", "问": "wèn", "問": "wèn", "多": "duō", "少": "shǎo", "钱": "qián", "錢": "qián", "很": "hěn",
-  "高": "gāo", "兴": "xìng", "興": "xìng", "认": "rèn", "認": "rèn", "识": "shi", "識": "shi", "公": "gōng", "司": "sī", "合": "hé", "作": "zuò",
-  "同": "tóng", "河": "hé", "内": "nèi", "內": "nèi", "货": "huò", "貨": "huò", "物": "wù", "什": "shén", "么": "me", "麼": "me", "时": "shí", "時": "shí",
-  "候": "hòu", "可": "kě", "以": "yǐ", "发": "fā", "發": "fā", "往": "wǎng", "吗": "ma", "嗎": "ma", "吧": "ba", "去": "qù", "来": "lái", "來": "lái"
-};
+const KO_INITIALS = [
+  "g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h"
+];
+const KO_MEDIALS = [
+  "a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae", "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i"
+];
+const KO_FINALS = [
+  "", "k", "k", "k", "n", "n", "n", "t", "l", "l", "l", "l", "l", "l", "l", "l", "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "t"
+];
+
+export function romanizeHangul(str: string): string {
+  if (!/[\uAC00-\uD7A3]/.test(str)) return "";
+  let out = "";
+  for (const ch of str) {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xac00 && code <= 0xd7a3) {
+      const idx = code - 0xac00;
+      const i = Math.floor(idx / 588);
+      const m = Math.floor((idx % 588) / 28);
+      const f = idx % 28;
+      out += KO_INITIALS[i] + KO_MEDIALS[m] + KO_FINALS[f];
+    } else {
+      out += ch;
+    }
+  }
+  return out.replace(/\s{2,}/g, " ").trim();
+}
+
+export function toChinesePinyin(str: string): string {
+  if (!/[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/.test(str)) return "";
+  try {
+    return computePinyin(str, { toneType: "symbol", nonZh: "consecutive" })
+      .replace(/\s+([，。？！、；：,.?!;:])/g, "$1")
+      .replace(/([（【「『“‘([\{])\s+/g, "$1")
+      .replace(/\s+([）】」』”’)\]}])/g, "$1")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  } catch {
+    return "";
+  }
+}
+
+export function generateLocalRomanization(text: string, langCode: LangCode): string {
+  if (!text || !text.trim()) return "";
+  if (langCode === "zh-Hans" || langCode === "zh-Hant") {
+    return toChinesePinyin(text);
+  }
+  if (langCode === "ko") {
+    return romanizeHangul(text);
+  }
+  return "";
+}
 
 export interface TranslationResult {
   text: string;
@@ -293,10 +337,7 @@ export interface TranslationResult {
 }
 
 function fallbackPinyin(str: string): string {
-  if (!/[\u4e00-\u9fff]/.test(str)) return "";
-  const out: string[] = [];
-  for (const ch of str) out.push(CHAR_PY[ch] || ch);
-  return out.join(" ").replace(/\s+([，。？！,.?!])/g, "$1").replace(/\s{2,}/g, " ").trim();
+  return toChinesePinyin(str);
 }
 
 function offlineLookup(text: string, src: LangCode, tgt: LangCode): TranslationResult {
@@ -355,7 +396,7 @@ function offlineLookup(text: string, src: LangCode, tgt: LangCode): TranslationR
 // ========================================================================
 // HIGH-SPEED PARALLEL TRANSLATION ENGINE + LRU CACHE
 // ========================================================================
-const CACHE_STORAGE_KEY = "hc_tx_cache_v3";
+const CACHE_STORAGE_KEY = "hc_tx_cache_v4";
 const CACHE_MAX = 1000;
 const cache = new Map<string, TranslationResult>();
 
@@ -458,14 +499,30 @@ export async function fetchClients5(
   };
 }
 
+function pickReliableRoman(rawRoman: string | undefined, text: string, langCode: LangCode): string {
+  const cleaned = (rawRoman || "").trim();
+  if (langCode === "zh-Hans" || langCode === "zh-Hant") {
+    // Prefer gtx romanization only if it is complete (no leftover raw Hanzi);
+    // otherwise use pinyin-pro for 100% consistent, tone-marked Pinyin at 0ms!
+    if (cleaned && !/[\u3400-\u9FFF]/.test(cleaned)) {
+      return cleaned;
+    }
+    return toChinesePinyin(text);
+  }
+  if (langCode === "ko") {
+    return cleaned || romanizeHangul(text);
+  }
+  return cleaned;
+}
+
 function buildTranslationResult(
   raw: Partial<RawTranslation> & { text: string },
   text: string,
   srcCode: LangCode,
   tgtCode: LangCode
 ): TranslationResult {
-  const tRoman = raw.tRoman || (tgtCode.startsWith("zh") ? fallbackPinyin(raw.text) : "");
-  const sRoman = raw.sRoman || (srcCode.startsWith("zh") ? fallbackPinyin(text) : "");
+  const tRoman = LANGS[tgtCode]?.hasRoman ? pickReliableRoman(raw.tRoman, raw.text, tgtCode) : "";
+  const sRoman = LANGS[srcCode]?.hasRoman ? pickReliableRoman(raw.sRoman, text, srcCode) : "";
   const pinyin = LANGS[tgtCode]?.hasRoman
     ? tRoman
     : LANGS[srcCode]?.hasRoman
@@ -484,7 +541,7 @@ export interface TranslatePairOpts {
   signal?: AbortSignal;
   showPinyin?: boolean;
   fastInterim?: boolean;
-  onFastText?: (fastText: string) => void;
+  onFastText?: (fastText: string, fastRoman?: string) => void;
 }
 
 export async function translatePair(
@@ -505,15 +562,27 @@ export async function translatePair(
   const key = `${sl}|${tl}|${clean}`;
   if (cache.has(key)) {
     const hit = cache.get(key)!;
+    // Upgrade cached entry if romanization can be generated locally
+    const hydrated: TranslationResult = {
+      ...hit,
+      tRoman: hit.tRoman || generateLocalRomanization(hit.text, tgtCode),
+      sRoman: hit.sRoman || generateLocalRomanization(clean, srcCode),
+      pinyin:
+        hit.pinyin ||
+        (LANGS[tgtCode]?.hasRoman
+          ? hit.tRoman || generateLocalRomanization(hit.text, tgtCode)
+          : LANGS[srcCode]?.hasRoman
+            ? hit.sRoman || generateLocalRomanization(clean, srcCode)
+            : "")
+    };
     cache.delete(key);
-    cache.set(key, hit);
-    return hit;
+    cache.set(key, hydrated);
+    return hydrated;
   }
 
-  // During live speech streaming (fastInterim), never wait extra 1200ms for gtx romanization;
-  // resolve immediately on whichever endpoint (gtx or clients5) responds first!
-  const needsRoman =
-    !fastInterim && showPinyin && Boolean(LANGS[srcCode]?.hasRoman || LANGS[tgtCode]?.hasRoman);
+  // Chinese (pinyin-pro) and Korean (local Hangul romanizer) compute 100% accurate phonetics locally at 0ms!
+  // Only Japanese Kanji->Romaji benefits from waiting briefly for gtx dt=rm on final utterances.
+  const needsRemoteRoman = !fastInterim && showPinyin && (srcCode === "ja" || tgtCode === "ja");
 
   try {
     const gtxCtrl = new AbortController();
@@ -531,13 +600,14 @@ export async function translatePair(
       const pGtx = fetchGtx(clean, sl, tl, gtxCtrl.signal);
       const pC5 = fetchClients5(clean, sl, tl, c5Ctrl.signal);
 
-      if (!needsRoman) {
+      if (!needsRemoteRoman) {
         const winner = await Promise.any([pGtx, pC5]);
         gtxCtrl.abort();
         c5Ctrl.abort();
         const out = buildTranslationResult(winner, clean, srcCode, tgtCode);
-        // Only cache full results (or non-roman pairs) so final utterances still get full Pinyin/Romaji
-        if (!fastInterim || !showPinyin || (!LANGS[srcCode]?.hasRoman && !LANGS[tgtCode]?.hasRoman) || out.pinyin) {
+        const missingJapaneseRoman =
+          (srcCode === "ja" && !out.sRoman) || (tgtCode === "ja" && !out.tRoman);
+        if (!missingJapaneseRoman) {
           setCache(key, out);
         }
         return out;
@@ -546,7 +616,12 @@ export async function translatePair(
       let c5Fast: RawTranslation | null = null;
       const pC5Wrapped = pC5.then((r) => {
         c5Fast = r;
-        if (onFastText && r.text) onFastText(r.text);
+        if (onFastText && r.text) {
+          const fastRoman = LANGS[tgtCode]?.hasRoman
+            ? generateLocalRomanization(r.text, tgtCode)
+            : "";
+          onFastText(r.text, fastRoman);
+        }
         return r;
       });
 
@@ -565,7 +640,7 @@ export async function translatePair(
 
         const timedGtx = await Promise.race([
           pGtx.then((r) => r).catch(() => null),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200))
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1800))
         ]);
         if (signal && signal.aborted) {
           throw new DOMException("Aborted", "AbortError");
@@ -577,7 +652,10 @@ export async function translatePair(
         }
         gtxCtrl.abort();
         const out = buildTranslationResult(c5Fast!, clean, srcCode, tgtCode);
-        setCache(key, out);
+        // Do NOT cache incomplete Japanese without Romaji so future lookups can fetch it
+        if (out.pinyin) {
+          setCache(key, out);
+        }
         return out;
       } catch (aggErr) {
         if (signal && signal.aborted) {
@@ -585,7 +663,9 @@ export async function translatePair(
         }
         if (c5Fast) {
           const out = buildTranslationResult(c5Fast, clean, srcCode, tgtCode);
-          setCache(key, out);
+          if (out.pinyin) {
+            setCache(key, out);
+          }
           return out;
         }
         throw aggErr;
@@ -606,12 +686,60 @@ export async function translatePair(
 export const HANGUL_RE = /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/;
 export const KANA_RE = /[\u3040-\u30FF\u31F0-\u31FF\uFF66-\uFF9F]/;
 export const HAN_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
-const ZH_COMMON_RE = /[你您们這这那没什嗎吗呢吧謝谢請请說说聽听個个們们會会見见這]/;
+const HANGUL_G_RE = /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/g;
+const KANA_G_RE = /[\u3040-\u30FF\u31F0-\u31FF\uFF66-\uFF9F]/g;
+const HAN_G_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/g;
+const LATIN_WORD_G_RE = /[A-Za-zÀ-ỹ]+/g;
+const VI_DIACRITIC_G_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi;
+const FOREIGN_SCRIPT_RE = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u097F\u0E00-\u0E7F\u0590-\u05FF\u0370-\u03FF]/;
+
+const ZH_COMMON_RE = /[你您们這这那没什嗎吗呢吧謝谢請请說说聽听個个們们會会見见哪谁怎里边儿钱对起觉]/g;
+const JA_KANJI_RE = /[駅円広図売買飲払帰辺届違込済発薬楽転軽絵続読私様御]/g;
+
 export const VI_DIACRITIC_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
-export const VI_WORDS_RE = /(?:xin\s+chao|cam\s+on|chung\s+ta|chao\s+ban|ngay\s+mai|bao\s+nhieu|tam\s+biet)|\b(khong|duoc|nhieu|khoe|nguoi|tieng|viet|minh|chao|ngay)\b/i;
+export const VI_WORDS_RE =
+  /(?:xin\s+chao|cam\s+on|chung\s+ta|chao\s+ban|ngay\s+mai|bao\s+nhieu|tam\s+biet|hom\s+nay|bac\s+kinh|ha\s+noi|sai\s+gon|an\s+com|di\s+dau|co\s+gi)|\b(khong|duoc|nhieu|khoe|nguoi|tieng|viet|minh|chao|ngay|toi|ban|anh|em|chi|di|ve|nha|tien|gia|may|gio|roi|chua|nhe|nha|vang|nhung|cua|cho|voi|nay|kia|day|dau|sao|the|nao|vui|dep|ngon|muon|can|biet|hieu)\b/gi;
+const EN_WORDS_RE =
+  /\b(the|is|are|am|was|were|you|your|we|they|he|she|it|this|that|these|those|what|where|when|how|why|who|which|can|could|would|should|will|have|has|had|do|does|did|please|thank|thanks|sorry|hello|hi|good|morning|afternoon|evening|night|today|tomorrow|yesterday|yes|no|not|with|from|for|about|very|much|many|here|there|want|need|like|know|time|price|money|water|food|help)\b/gi;
 
 export function fam(code: string | null | undefined): string {
   return code && code.startsWith("zh") ? "zh" : code || "";
+}
+
+export function isNoiseOrForeignHallucination(
+  text: string,
+  langLeft: LangCode,
+  langRight: LangCode
+): boolean {
+  const cleaned = text.trim();
+  if (!cleaned) return true;
+  // Reject non-supported foreign scripts (Cyrillic, Arabic, Thai, Devanagari, Hebrew, Greek)
+  if (FOREIGN_SCRIPT_RE.test(cleaned)) {
+    const foreignChars = (cleaned.match(new RegExp(FOREIGN_SCRIPT_RE.source, "g")) || []).length;
+    if (foreignChars >= Math.max(1, Math.floor(cleaned.length * 0.4))) return true;
+  }
+  const fLeft = fam(langLeft);
+  const fRight = fam(langRight);
+  const pairHasKo = fLeft === "ko" || fRight === "ko";
+  const pairHasJa = fLeft === "ja" || fRight === "ja";
+  const pairHasZh = fLeft === "zh" || fRight === "zh";
+
+  const hangulCount = (cleaned.match(HANGUL_G_RE) || []).length;
+  const kanaCount = (cleaned.match(KANA_G_RE) || []).length;
+  const hanCount = (cleaned.match(HAN_G_RE) || []).length;
+  const latinCount = (cleaned.match(/[A-Za-zÀ-ỹ]/g) || []).length;
+
+  // Drop pure-script phantom hallucinations from languages NOT in the user's active pair
+  if (!pairHasKo && hangulCount > 0 && latinCount === 0 && hanCount === 0 && kanaCount === 0) {
+    return true;
+  }
+  if (!pairHasJa && kanaCount > 0 && latinCount === 0 && hanCount === 0 && hangulCount === 0) {
+    return true;
+  }
+  if (!pairHasZh && !pairHasJa && hanCount > 0 && latinCount === 0 && hangulCount === 0) {
+    return true;
+  }
+  return false;
 }
 
 export interface DetectedDirection {
@@ -635,48 +763,90 @@ export function detectDirection(
     return null;
   };
 
-  if (HANGUL_RE.test(text)) {
-    const m = pickSide("ko");
-    if (m) return m;
+  const hangulCount = (text.match(HANGUL_G_RE) || []).length;
+  const kanaCount = (text.match(KANA_G_RE) || []).length;
+  const hanCount = (text.match(HAN_G_RE) || []).length;
+  const viDiacriticCount = (text.match(VI_DIACRITIC_G_RE) || []).length;
+  const latinWords = text.match(LATIN_WORD_G_RE) || [];
+  const latinWordCount = latinWords.length;
+
+  // Weight CJK characters higher per character (~2.2x) because each character carries a full syllable/word
+  const cjkWeight = (hangulCount + kanaCount + hanCount) * 2.2;
+  const latinWeight = latinWordCount * 2.0 + viDiacriticCount * 2.5;
+
+  // 1. Dominant CJK scripts (Hangul / Kana / Han)
+  if (cjkWeight > 0 && cjkWeight >= latinWeight) {
+    if (hangulCount > 0 && hangulCount >= kanaCount) {
+      const m = pickSide("ko");
+      if (m) return m;
+    }
+    if (kanaCount > 0) {
+      const m = pickSide("ja");
+      if (m) return m;
+    }
+    if (hanCount > 0) {
+      const hasZh = fLeft === "zh" || fRight === "zh";
+      const hasJa = fLeft === "ja" || fRight === "ja";
+      if (hasZh && !hasJa) return pickSide("zh")!;
+      if (hasJa && !hasZh) return pickSide("ja")!;
+      if (hasZh && hasJa) {
+        const zhHits = (text.match(ZH_COMMON_RE) || []).length;
+        const jaHits = (text.match(JA_KANJI_RE) || []).length;
+        if (zhHits !== jaHits) {
+          return pickSide(zhHits > jaHits ? "zh" : "ja")!;
+        }
+        if (audioLangHint) {
+          const hinted = pickSide(audioLangHint);
+          if (hinted) return hinted;
+        }
+        return pickSide("zh")!;
+      }
+    }
   }
-  if (KANA_RE.test(text)) {
-    const m = pickSide("ja");
-    if (m) return m;
-  }
-  if (VI_DIACRITIC_RE.test(text)) {
+
+  // 2. Dominant Vietnamese diacritics
+  if (viDiacriticCount > 0) {
     const m = pickSide("vi");
     if (m) return m;
   }
 
+  // 3. Explicit audio hint (from single-language browser SpeechRecognition)
   if (audioLangHint) {
     const m = pickSide(audioLangHint);
     if (m) return m;
   }
 
-  const hasHan = HAN_RE.test(text);
-  const hasNonLatin = hasHan || KANA_RE.test(text) || HANGUL_RE.test(text);
-  if (hasHan) {
-    const hasZh = fLeft === "zh" || fRight === "zh";
-    const hasJa = fLeft === "ja" || fRight === "ja";
-    if (hasZh && !hasJa) return pickSide("zh")!;
-    if (hasJa && !hasZh) return pickSide("ja")!;
-    if (hasZh && hasJa) {
-      return pickSide(ZH_COMMON_RE.test(text) ? "zh" : "ja")!;
-    }
-  }
-
+  // 4. Non-Latin vs Latin language pairs (e.g., ZH/JA/KO <-> VI/EN)
   const nonLatinSet = new Set(["zh", "ja", "ko"]);
   const leftNonLatin = nonLatinSet.has(fLeft);
   const rightNonLatin = nonLatinSet.has(fRight);
+  const hasNonLatin = hangulCount + kanaCount + hanCount > 0;
+
   if (!hasNonLatin) {
+    if (leftNonLatin && !rightNonLatin) return { src: langRight, tgt: langLeft, speaker: 2 };
+    if (rightNonLatin && !leftNonLatin) return { src: langLeft, tgt: langRight, speaker: 1 };
+  } else {
+    // Mixed script where Latin outweighed CJK, still check if only one side is Latin
     if (leftNonLatin && !rightNonLatin) return { src: langRight, tgt: langLeft, speaker: 2 };
     if (rightNonLatin && !leftNonLatin) return { src: langLeft, tgt: langRight, speaker: 1 };
   }
 
-  if (VI_WORDS_RE.test(text)) {
+  // 5. Latin-to-Latin pair (VI <-> EN): balanced lexical scoring
+  const viHits = (text.match(VI_WORDS_RE) || []).length;
+  const enHits = (text.match(EN_WORDS_RE) || []).length;
+  if (viHits > enHits) {
     const m = pickSide("vi");
     if (m) return m;
-  } else if (fLeft === "en" || fRight === "en") {
+  }
+  if (enHits > viHits) {
+    const m = pickSide("en");
+    if (m) return m;
+  }
+  if (viHits > 0) {
+    const m = pickSide("vi");
+    if (m) return m;
+  }
+  if (fLeft === "en" || fRight === "en") {
     const m = pickSide("en");
     if (m) return m;
   }

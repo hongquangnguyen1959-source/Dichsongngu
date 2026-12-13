@@ -14,7 +14,9 @@ import {
   fetchClients5,
   fetchGtx,
   formatElapsed,
+  generateLocalRomanization,
   isCorruptedTranscript,
+  isNoiseOrForeignHallucination,
   isValidLangCode,
   prepareSpeechSegment,
   resampleTo16k,
@@ -75,6 +77,7 @@ interface UtteranceItem {
   srcLang: LangCode;
   tgtLang: LangCode;
   original: string;
+  srcPinyin: string;
   translated: string;
   pinyin: string;
   txMs?: number;
@@ -85,6 +88,7 @@ interface InterimDraft {
   srcLang: LangCode;
   tgtLang: LangCode;
   original: string;
+  srcPinyin: string;
   translated: string;
   pinyin: string;
 }
@@ -98,6 +102,41 @@ const QUICK_PAIRS: Array<{ a: LangCode; b: LangCode; label: string; code: string
   { a: "en", b: "ja", label: "🇬🇧 Tiếng Anh ⇄ 🇯🇵 Tiếng Nhật", code: "EN ⇄ JA" },
   { a: "en", b: "ko", label: "🇬🇧 Tiếng Anh ⇄ 🇰🇷 Tiếng Hàn", code: "EN ⇄ KO" }
 ];
+
+// Dedicated real-time AudioWorklet processor (runs off the main UI thread so React re-renders
+// on mobile phones never drop speech syllables during live streaming).
+const PCM_WORKLET_CODE = `
+class PcmCaptureProcessor extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    const targetSize = (options && options.processorOptions && options.processorOptions.chunkSamples) || 1024;
+    this._chunkSize = Math.max(256, targetSize);
+    this._buf = new Float32Array(this._chunkSize);
+    this._offset = 0;
+  }
+  process(inputs) {
+    const input = inputs[0];
+    if (!input || !input[0]) return true;
+    const ch = input[0];
+    let i = 0;
+    while (i < ch.length) {
+      const space = this._chunkSize - this._offset;
+      const toCopy = Math.min(space, ch.length - i);
+      this._buf.set(ch.subarray(i, i + toCopy), this._offset);
+      this._offset += toCopy;
+      i += toCopy;
+      if (this._offset >= this._chunkSize) {
+        const out = this._buf;
+        this.port.postMessage(out, [out.buffer]);
+        this._buf = new Float32Array(this._chunkSize);
+        this._offset = 0;
+      }
+    }
+    return true;
+  }
+}
+registerProcessor("pcm-capture-processor", PcmCaptureProcessor);
+`;
 
 function safeGetStorage(key: string): string | null {
   try {
@@ -175,8 +214,27 @@ function smartJoinChunk(existing: string, incomingRaw: string): string {
   if (!incomingTrim) return existing;
   if (!existing) return incomingTrim;
 
-  // Cumulative replacement if backend sent the full phrase so far
-  if (incomingTrim.startsWith(existing)) return incomingTrim;
+  const existingLower = existing.toLowerCase();
+  const incomingLower = incomingTrim.toLowerCase();
+
+  // Cumulative replacement (case-insensitive) when backend revises capitalization or extends phrase
+  if (incomingLower.startsWith(existingLower)) return incomingTrim;
+  // Ignore exact duplicate tail already buffered
+  if (existingLower.endsWith(incomingLower)) return existing;
+
+  // If the recognizer revised a short opening mis-guess into another script (e.g. CJK -> Vietnamese),
+  // replace with the revised phrase instead of gluing two different scripts into one garbled line.
+  const existingHasCjk = HAN_RE.test(existing) || KANA_RE.test(existing) || HANGUL_RE.test(existing);
+  const incomingHasCjk =
+    HAN_RE.test(incomingTrim) || KANA_RE.test(incomingTrim) || HANGUL_RE.test(incomingTrim);
+  const existingHasLatin = /[A-Za-zÀ-ỹ]/.test(existing);
+  const incomingHasLatin = /[A-Za-zÀ-ỹ]/.test(incomingTrim);
+  if (
+    (existingHasCjk && !existingHasLatin && incomingHasLatin && !incomingHasCjk && existing.length <= 14 && incomingTrim.length >= existing.length) ||
+    (existingHasLatin && !existingHasCjk && incomingHasCjk && !incomingHasLatin && existing.length <= 14 && incomingTrim.length >= 3)
+  ) {
+    return incomingTrim;
+  }
 
   const lastChar = existing[existing.length - 1];
   const firstChar = incomingTrim[0];
@@ -293,8 +351,13 @@ export default function App() {
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const sourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const highPassNodeRef = useRef<BiquadFilterNode | null>(null);
+  const workletNodeRef = useRef<AudioWorkletNode | null>(null);
+  const workletUrlRef = useRef<string | null>(null);
   const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
   const muteGainNodeRef = useRef<GainNode | null>(null);
+  const isUserSpeakingRef = useRef<boolean>(false);
+  const lastCommittedLiveRef = useRef<{ text: string; at: number }>({ text: "", at: 0 });
   const liveWsRef = useRef<WebSocket | null>(null);
   const liveTransportRef = useRef<"ws-proxy" | "ephemeral-token" | null>(null);
   const liveCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -463,10 +526,17 @@ export default function App() {
         interimAppliedSeqRef.current = seq;
         setInterimDraft((prev) => {
           if (!prev) return prev;
+          const nextTgtPinyin = LANGS[prev.tgtLang]?.hasRoman
+            ? res.tRoman || generateLocalRomanization(res.text, prev.tgtLang) || prev.pinyin
+            : "";
+          const nextSrcPinyin = LANGS[prev.srcLang]?.hasRoman
+            ? res.sRoman || generateLocalRomanization(prev.original, prev.srcLang) || prev.srcPinyin
+            : "";
           const updated: InterimDraft = {
             ...prev,
+            srcPinyin: nextSrcPinyin,
             translated: res.text,
-            pinyin: res.pinyin || prev.pinyin
+            pinyin: nextTgtPinyin
           };
           interimDraftRef.current = updated;
           return updated;
@@ -496,11 +566,16 @@ export default function App() {
       const sameDirection =
         prevDraft && prevDraft.srcLang === dir.src && prevDraft.tgtLang === dir.tgt;
 
+      const instantSrcPinyin = LANGS[dir.src]?.hasRoman
+        ? generateLocalRomanization(text, dir.src) || (sameDirection ? prevDraft.srcPinyin : "")
+        : "";
+
       const nextDraft: InterimDraft = {
         speaker: dir.speaker,
         srcLang: dir.src,
         tgtLang: dir.tgt,
         original: text,
+        srcPinyin: instantSrcPinyin,
         translated:
           sameDirection &&
           prevDraft.translated &&
@@ -528,10 +603,17 @@ export default function App() {
       try {
         const res = await translatePair(item.original, item.srcLang, item.tgtLang, {
           showPinyin: stateRef.current.showPinyin,
-          onFastText: (fastText) => {
+          onFastText: (fastText, fastRoman) => {
             if (utteranceTxSeqRef.current.get(item.id) === seq) {
+              const nextPinyin = LANGS[item.tgtLang]?.hasRoman
+                ? fastRoman || generateLocalRomanization(fastText, item.tgtLang)
+                : "";
               setUtterances((list) =>
-                list.map((u) => (u.id === item.id ? { ...u, translated: fastText } : u))
+                list.map((u) =>
+                  u.id === item.id
+                    ? { ...u, translated: fastText, pinyin: nextPinyin || u.pinyin }
+                    : u
+                )
               );
             }
           }
@@ -539,10 +621,19 @@ export default function App() {
         if (utteranceTxSeqRef.current.get(item.id) !== seq) return item;
 
         const txMs = Math.round(performance.now() - txStart);
+        const finalText = res.text || item.original;
+        const finalSrcPinyin = LANGS[item.srcLang]?.hasRoman
+          ? res.sRoman || generateLocalRomanization(item.original, item.srcLang) || item.srcPinyin
+          : "";
+        const finalTgtPinyin = LANGS[item.tgtLang]?.hasRoman
+          ? res.tRoman || generateLocalRomanization(finalText, item.tgtLang) || item.pinyin
+          : "";
+
         const updated: UtteranceItem = {
           ...item,
-          translated: res.text || item.original,
-          pinyin: res.pinyin || "",
+          srcPinyin: finalSrcPinyin,
+          translated: finalText,
+          pinyin: finalTgtPinyin,
           txMs: txMs > 0 ? txMs : undefined
         };
         utteranceStoreRef.current.set(item.id, updated);
@@ -599,6 +690,15 @@ export default function App() {
         prevInterim.translated &&
         prevInterim.translated !== "Đang dịch trực tiếp...";
 
+      const instantSrcPinyin = LANGS[dir.src]?.hasRoman
+        ? generateLocalRomanization(text, dir.src) || (reuseLiveTx ? prevInterim.srcPinyin : "")
+        : "";
+      const initialTranslated = reuseLiveTx ? prevInterim.translated : "Đang dịch...";
+      const instantTgtPinyin =
+        reuseLiveTx && LANGS[dir.tgt]?.hasRoman
+          ? prevInterim.pinyin || generateLocalRomanization(initialTranslated, dir.tgt)
+          : "";
+
       const item: UtteranceItem = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         speaker: dir.speaker,
@@ -606,8 +706,9 @@ export default function App() {
         srcLang: dir.src,
         tgtLang: dir.tgt,
         original: text,
-        translated: reuseLiveTx ? prevInterim.translated : "Đang dịch...",
-        pinyin: reuseLiveTx ? prevInterim.pinyin : ""
+        srcPinyin: instantSrcPinyin,
+        translated: initialTranslated,
+        pinyin: instantTgtPinyin
       };
 
       utteranceStoreRef.current.set(item.id, item);
@@ -619,6 +720,7 @@ export default function App() {
 
   const stopVadAudioCapture = useCallback(() => {
     manualFlushRef.current = null;
+    isUserSpeakingRef.current = false;
     setIsUserSpeaking(false);
     if (liveCommitTimerRef.current) {
       clearTimeout(liveCommitTimerRef.current);
@@ -638,6 +740,23 @@ export default function App() {
         // Ignore
       }
     }
+    if (workletNodeRef.current) {
+      try {
+        workletNodeRef.current.port.onmessage = null;
+        workletNodeRef.current.disconnect();
+      } catch {
+        // Ignore
+      }
+      workletNodeRef.current = null;
+    }
+    if (workletUrlRef.current) {
+      try {
+        URL.revokeObjectURL(workletUrlRef.current);
+      } catch {
+        // Ignore
+      }
+      workletUrlRef.current = null;
+    }
     if (processorNodeRef.current) {
       try {
         processorNodeRef.current.onaudioprocess = null;
@@ -646,6 +765,14 @@ export default function App() {
         // Ignore
       }
       processorNodeRef.current = null;
+    }
+    if (highPassNodeRef.current) {
+      try {
+        highPassNodeRef.current.disconnect();
+      } catch {
+        // Ignore
+      }
+      highPassNodeRef.current = null;
     }
     if (muteGainNodeRef.current) {
       try {
@@ -886,11 +1013,16 @@ export default function App() {
 
       const bufSize = ctx.sampleRate <= 24000 ? 2048 : 4096;
       const sourceNode = ctx.createMediaStreamSource(stream);
+      const highPassNode = ctx.createBiquadFilter();
+      highPassNode.type = "highpass";
+      highPassNode.frequency.value = 85;
+      highPassNode.Q.value = 0.707;
       const processorNode = ctx.createScriptProcessor(bufSize, 1, 1);
       const muteGainNode = ctx.createGain();
       muteGainNode.gain.value = 0;
 
       sourceNodeRef.current = sourceNode;
+      highPassNodeRef.current = highPassNode;
       processorNodeRef.current = processorNode;
       muteGainNodeRef.current = muteGainNode;
 
@@ -1034,7 +1166,8 @@ export default function App() {
         }
       };
 
-      sourceNode.connect(processorNode);
+      sourceNode.connect(highPassNode);
+      highPassNode.connect(processorNode);
       processorNode.connect(muteGainNode);
       muteGainNode.connect(ctx.destination);
     } catch (err) {
@@ -1082,13 +1215,13 @@ export default function App() {
     const sessionToken = activeSessionTokenRef.current;
 
     try {
-      // Keep echoCancellation & autoGainControl ON, disable aggressive noiseSuppression
-      // so fast/soft opening syllables are never clipped on mobile microphones
+      // Enable echoCancellation, noiseSuppression & autoGainControl so ambient room/fan noise
+      // never corrupts speech syllables or triggers phantom language switches on mobile mics.
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
           echoCancellation: true,
-          noiseSuppression: false,
+          noiseSuppression: true,
           autoGainControl: true
         }
       });
@@ -1128,10 +1261,19 @@ export default function App() {
         await ctx.resume();
       }
 
-      const pairSpeechCodesArr = Array.from(
-        new Set([LANGS[cur.langB].speech, LANGS[cur.langA].speech])
-      );
-      const pairSpeechCodes = pairSpeechCodesArr.join(",");
+      // Empty languageCodes enables unbiased automatic language detection in gemini-3.5-transcribe-live,
+      // while livePairCodes guides systemInstruction to stay strictly within the user's 2 languages.
+      const liveLanguageCodesArr =
+        cur.listenSide === "BOTH"
+          ? []
+          : [LANGS[cur.listenSide === "B" ? cur.langB : cur.langA].speech];
+      const livePairCodes: LangCode[] =
+        cur.listenSide === "BOTH"
+          ? [cur.langB, cur.langA]
+          : [cur.listenSide === "B" ? cur.langB : cur.langA];
+      const liveLanguageCodesQuery = liveLanguageCodesArr.join(",");
+      const livePairQuery = livePairCodes.join(",");
+      const liveSpeed = cur.vadSpeed;
 
       let fellBack = false;
       let speakingDecayTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1150,7 +1292,24 @@ export default function App() {
           ""
         ).trim();
         liveFinalBufferRef.current = "";
-        if (!text || isCorruptedTranscript(text)) return;
+        const latest = stateRef.current;
+        if (
+          !text ||
+          isCorruptedTranscript(text) ||
+          isNoiseOrForeignHallucination(text, latest.langB, latest.langA)
+        ) {
+          clearInterimCard();
+          return;
+        }
+        const nowTs = performance.now();
+        if (
+          lastCommittedLiveRef.current.text === text &&
+          nowTs - lastCommittedLiveRef.current.at < 900
+        ) {
+          clearInterimCard();
+          return;
+        }
+        lastCommittedLiveRef.current = { text, at: nowTs };
         setLiveListeningLabel(null);
         addUtterance(text);
       };
@@ -1188,20 +1347,27 @@ export default function App() {
         fatal?: boolean;
       }) => {
         if (activeSessionTokenRef.current !== sessionToken) return;
+        const latest = stateRef.current;
         if (msg.type === "interim" && msg.text) {
+          if (isNoiseOrForeignHallucination(msg.text, latest.langB, latest.langA)) return;
           const combined = smartJoinChunk(liveFinalBufferRef.current, msg.text);
-          if (combined && !isCorruptedTranscript(combined)) {
+          if (
+            combined &&
+            !isCorruptedTranscript(combined) &&
+            !isNoiseOrForeignHallucination(combined, latest.langB, latest.langA)
+          ) {
             updateInterimDraft(combined);
           }
         } else if (msg.type === "final" && msg.text) {
+          if (isNoiseOrForeignHallucination(msg.text, latest.langB, latest.langA)) return;
           const merged = smartJoinChunk(liveFinalBufferRef.current, msg.text);
-          if (merged) {
+          if (merged && !isNoiseOrForeignHallucination(merged, latest.langB, latest.langA)) {
             liveFinalBufferRef.current = merged;
             if (!isCorruptedTranscript(merged)) {
               updateInterimDraft(merged);
             }
             if (liveCommitTimerRef.current) clearTimeout(liveCommitTimerRef.current);
-            const commitWaitMs = stateRef.current.vadSpeed === "natural" ? 1350 : 900;
+            const commitWaitMs = latest.vadSpeed === "natural" ? 1350 : 900;
             if (/[.!?。！？]$/.test(merged)) {
               commitLiveBuffer();
             } else {
@@ -1247,18 +1413,8 @@ export default function App() {
         }
       };
 
-      // Smaller 64ms/42ms PCM frames cut audio transport latency in half for snappier onset
-      const bufSize = ctx.sampleRate <= 24000 ? 1024 : 2048;
-      const sourceNode = ctx.createMediaStreamSource(stream);
-      const processorNode = ctx.createScriptProcessor(bufSize, 1, 1);
-      const muteGainNode = ctx.createGain();
-      muteGainNode.gain.value = 0;
-
-      sourceNodeRef.current = sourceNode;
-      processorNodeRef.current = processorNode;
-      muteGainNodeRef.current = muteGainNode;
-
-      processorNode.onaudioprocess = (e: AudioProcessingEvent) => {
+      let lastVoiceMs = 0;
+      const processCapturedPcm = (raw: Float32Array) => {
         const latest = stateRef.current;
         if (
           activeSessionTokenRef.current !== sessionToken ||
@@ -1269,36 +1425,109 @@ export default function App() {
           return;
         }
 
+        const nowMs = performance.now();
         const ttsActive =
           "speechSynthesis" in window &&
           (window.speechSynthesis.speaking || window.speechSynthesis.pending);
         if (ttsActive) {
-          ttsMuteUntilRef.current = performance.now() + 550;
+          ttsMuteUntilRef.current = nowMs + 550;
           return;
         }
-        if (performance.now() < ttsMuteUntilRef.current) return;
+        if (nowMs < ttsMuteUntilRef.current) return;
 
-        const raw = e.inputBuffer.getChannelData(0);
         const frame16k = resampleTo16k(raw, ctx.sampleRate);
 
+        // Remove DC offset and measure frame energy
+        let sum = 0;
+        for (let i = 0; i < frame16k.length; i++) sum += frame16k[i];
+        const mean = sum / frame16k.length;
         let sumSq = 0;
         for (let i = 0; i < frame16k.length; i++) {
-          sumSq += frame16k[i] * frame16k[i];
+          const v = frame16k[i] - mean;
+          frame16k[i] = v;
+          sumSq += v * v;
         }
         const rms = Math.sqrt(sumSq / frame16k.length);
-        if (rms > 0.008) {
-          setIsUserSpeaking(true);
+
+        if (rms > 0.0085) {
+          lastVoiceMs = nowMs;
+          if (!isUserSpeakingRef.current) {
+            isUserSpeakingRef.current = true;
+            setIsUserSpeaking(true);
+          }
           if (speakingDecayTimer) clearTimeout(speakingDecayTimer);
-          speakingDecayTimer = setTimeout(() => setIsUserSpeaking(false), 650);
+          speakingDecayTimer = setTimeout(() => {
+            isUserSpeakingRef.current = false;
+            setIsUserSpeaking(false);
+          }, 650);
+        } else if (rms < 0.0018 && nowMs - lastVoiceMs > 450) {
+          // Soft ambient-hiss suppression when truly quiet so server VAD detects
+          // crisp end-of-speech without hallucinating on steady room hiss
+          frame16k.fill(0);
         }
 
         const audio = encodePcm16kBase64(frame16k);
         sendPcmChunkToActiveSocket(audio);
       };
 
-      sourceNode.connect(processorNode);
-      processorNode.connect(muteGainNode);
-      muteGainNode.connect(ctx.destination);
+      const sourceNode = ctx.createMediaStreamSource(stream);
+      const highPassNode = ctx.createBiquadFilter();
+      highPassNode.type = "highpass";
+      highPassNode.frequency.value = 85;
+      highPassNode.Q.value = 0.707;
+      const muteGainNode = ctx.createGain();
+      muteGainNode.gain.value = 0;
+
+      sourceNodeRef.current = sourceNode;
+      highPassNodeRef.current = highPassNode;
+      muteGainNodeRef.current = muteGainNode;
+
+      // Prefer real-time AudioWorkletNode (zero dropped frames on mobile during React renders),
+      // falling back seamlessly to ScriptProcessorNode if AudioWorklet is unavailable.
+      const chunkSamples = ctx.sampleRate <= 24000 ? 1024 : 2048;
+      let workletAttached = false;
+      if (ctx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+        try {
+          const blob = new Blob([PCM_WORKLET_CODE], { type: "application/javascript" });
+          const workletUrl = URL.createObjectURL(blob);
+          workletUrlRef.current = workletUrl;
+          await ctx.audioWorklet.addModule(workletUrl);
+          if (activeSessionTokenRef.current !== sessionToken || fellBack) {
+            return;
+          }
+          const workletNode = new AudioWorkletNode(ctx, "pcm-capture-processor", {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            channelCount: 1,
+            processorOptions: { chunkSamples }
+          });
+          workletNode.port.onmessage = (ev: MessageEvent<Float32Array>) => {
+            if (ev.data && ev.data.length) {
+              processCapturedPcm(ev.data);
+            }
+          };
+          workletNodeRef.current = workletNode;
+          sourceNode.connect(highPassNode);
+          highPassNode.connect(workletNode);
+          workletNode.connect(muteGainNode);
+          muteGainNode.connect(ctx.destination);
+          workletAttached = true;
+        } catch {
+          workletAttached = false;
+        }
+      }
+
+      if (!workletAttached) {
+        const processorNode = ctx.createScriptProcessor(chunkSamples, 1, 1);
+        processorNodeRef.current = processorNode;
+        processorNode.onaudioprocess = (e: AudioProcessingEvent) => {
+          processCapturedPcm(e.inputBuffer.getChannelData(0));
+        };
+        sourceNode.connect(highPassNode);
+        highPassNode.connect(processorNode);
+        processorNode.connect(muteGainNode);
+        muteGainNode.connect(ctx.destination);
+      }
 
       const connectDirectEphemeralLive = async () => {
         if (fellBack || activeSessionTokenRef.current !== sessionToken) return;
@@ -1312,7 +1541,11 @@ export default function App() {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             cache: "no-store",
-            body: JSON.stringify({ languageCodes: pairSpeechCodesArr }),
+            body: JSON.stringify({
+              languageCodes: liveLanguageCodesArr,
+              pair: livePairCodes,
+              speed: liveSpeed
+            }),
             signal: ctrl.signal
           });
           clearTimeout(tokenTimeout);
@@ -1341,6 +1574,8 @@ export default function App() {
             token?: string;
             model?: string;
             languageCodes?: string[];
+            systemInstruction?: string;
+            realtimeInputConfig?: Record<string, unknown>;
           };
           if (!tokenData.token) {
             fallbackFromLive(false);
@@ -1365,21 +1600,26 @@ export default function App() {
               ws.close();
               return;
             }
-            ws.send(
-              JSON.stringify({
-                setup: {
-                  model: tokenData.model || "models/gemini-3.5-transcribe-live",
-                  generationConfig: {
-                    responseModalities: ["TEXT"]
-                  },
-                  inputAudioTranscription: {
-                    languageCodes: Array.isArray(tokenData.languageCodes)
-                      ? tokenData.languageCodes
-                      : pairSpeechCodesArr
-                  }
-                }
-              })
-            );
+            const setupPayload: Record<string, unknown> = {
+              model: tokenData.model || "models/gemini-3.5-transcribe-live",
+              generationConfig: {
+                responseModalities: ["TEXT"]
+              },
+              inputAudioTranscription: {
+                languageCodes: Array.isArray(tokenData.languageCodes)
+                  ? tokenData.languageCodes
+                  : liveLanguageCodesArr
+              }
+            };
+            if (tokenData.systemInstruction) {
+              setupPayload.systemInstruction = {
+                parts: [{ text: tokenData.systemInstruction }]
+              };
+            }
+            if (tokenData.realtimeInputConfig) {
+              setupPayload.realtimeInputConfig = tokenData.realtimeInputConfig;
+            }
+            ws.send(JSON.stringify({ setup: setupPayload }));
           };
 
           ws.onmessage = async (event) => {
@@ -1397,8 +1637,8 @@ export default function App() {
                 serverContent?: {
                   interimInputTranscription?: { text?: string };
                   inputTranscription?: { text?: string };
-                  modelTurn?: { parts?: Array<{ text?: string }> };
                   turnComplete?: boolean;
+                  generationComplete?: boolean;
                 };
               };
 
@@ -1433,19 +1673,9 @@ export default function App() {
                 if (!/^\[?(silence|noise|music|inaudible)\]?$/i.test(finalRaw.trim())) {
                   handleNormalizedLiveEvent({ type: "final", text: finalRaw });
                 }
-              } else if (!interimRaw && content.modelTurn?.parts?.length) {
-                const partText = content.modelTurn.parts
-                  .map((p) => (typeof p.text === "string" ? p.text : ""))
-                  .join("");
-                if (
-                  partText.trim() &&
-                  !/^\[?(silence|noise|music|inaudible)\]?$/i.test(partText.trim())
-                ) {
-                  handleNormalizedLiveEvent({ type: "final", text: partText });
-                }
               }
 
-              if (content.turnComplete) {
+              if (content.turnComplete || content.generationComplete) {
                 handleNormalizedLiveEvent({ type: "turnComplete" });
               }
             } catch {
@@ -1478,8 +1708,12 @@ export default function App() {
       const connectProxyLive = () => {
         directMode = false;
         const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const qs = new URLSearchParams();
+        if (liveLanguageCodesQuery) qs.set("langs", liveLanguageCodesQuery);
+        if (livePairQuery) qs.set("pair", livePairQuery);
+        qs.set("speed", liveSpeed);
         const ws = new WebSocket(
-          `${wsProto}//${window.location.host}/api/live-transcribe?langs=${encodeURIComponent(pairSpeechCodes)}`
+          `${wsProto}//${window.location.host}/api/live-transcribe?${qs.toString()}`
         );
         liveWsRef.current = ws;
 
@@ -1607,7 +1841,7 @@ export default function App() {
         }
       }
     }
-  }, [addUtterance, showToast, stopVadAudioCapture, updateInterimDraft]);
+  }, [addUtterance, clearInterimCard, showToast, stopVadAudioCapture, updateInterimDraft]);
 
   // Native Browser SpeechRecognition (Google Chuẩn — single-language streaming, zero mic conflict)
   const startCloudSpeechRecognizer = useCallback((): boolean => {
@@ -2552,10 +2786,10 @@ export default function App() {
                     className={`live-dot${isPaused || !micShouldRun ? " is-idle" : ""}`}
                     aria-hidden="true"
                   />
-                  <span>Ngôn ngữ nhập</span>
+                  <span className="split-pane-label">Ngôn ngữ nhập</span>
                   <span className="split-pane-lang-pill">
                     {isDual
-                      ? `${LANGS[langB].shortName} ⇄ ${LANGS[langA].shortName}`
+                      ? `${LANGS[langB].shortName.replace(/^Tiếng\s+/i, "")} ⇄ ${LANGS[langA].shortName.replace(/^Tiếng\s+/i, "")}`
                       : LANGS[activeSrcLang].shortName}
                   </span>
                 </div>
@@ -2595,6 +2829,9 @@ export default function App() {
                     {utterances.map((item) => (
                       <div key={item.id} className="split-turn">
                         <p className="split-turn-text-input">{item.original}</p>
+                        {showPinyin && item.srcPinyin ? (
+                          <p className="utterance-pinyin">{item.srcPinyin}</p>
+                        ) : null}
                       </div>
                     ))}
                     {interimDraft && (
@@ -2603,6 +2840,9 @@ export default function App() {
                           {interimDraft.original}
                           <span className="live-caret" aria-hidden="true" />
                         </p>
+                        {showPinyin && interimDraft.srcPinyin ? (
+                          <p className="utterance-pinyin">{interimDraft.srcPinyin}</p>
+                        ) : null}
                       </div>
                     )}
                   </>
