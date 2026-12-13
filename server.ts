@@ -53,6 +53,19 @@ const liveAi = hasValidKey
     })
   : null;
 
+// Dedicated module-scope v1alpha client for minting constrained ephemeral Live tokens
+const tokenAi = hasValidKey
+  ? new GoogleGenAI({
+      apiKey,
+      apiVersion: "v1alpha",
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build"
+        }
+      }
+    })
+  : null;
+
 // Per-model 429 cooldown tracker so we never hammer an exhausted quota
 const modelCooldownUntil = new Map<string, number>();
 
@@ -87,7 +100,75 @@ async function startServer() {
   app.use(express.json({ limit: "8mb" }));
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, aiReady: Boolean(ai && liveAi) });
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      ok: true,
+      aiReady: Boolean(ai && liveAi),
+      liveTransport: "ws-proxy"
+    });
+  });
+
+  app.post("/api/live-token", async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    if (!tokenAi) {
+      res.status(503).json({
+        error: "Chưa cấu hình GEMINI_API_KEY trên máy chủ."
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as { languageCodes?: unknown };
+    const rawLangs = Array.isArray(body.languageCodes) ? body.languageCodes : [];
+    const languageCodes = rawLangs
+      .filter((c): c is string => typeof c === "string")
+      .map((c) => c.trim())
+      .filter((c) => /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,4})?$/.test(c))
+      .slice(0, 4);
+
+    const model = "models/gemini-3.5-transcribe-live";
+    const now = Date.now();
+    try {
+      const authToken = await tokenAi.authTokens.create({
+        config: {
+          uses: 1,
+          expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
+          newSessionExpireTime: new Date(now + 5 * 60 * 1000).toISOString(),
+          liveConnectConstraints: {
+            model,
+            config: {
+              responseModalities: [Modality.TEXT],
+              inputAudioTranscription: {
+                languageCodes
+              }
+            }
+          }
+        }
+      });
+
+      if (!authToken?.name) {
+        res.status(502).json({ error: "Không thể tạo phiên nhận diện trực tiếp." });
+        return;
+      }
+
+      res.json({
+        token: authToken.name,
+        model,
+        languageCodes
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isQuota = /RESOURCE_EXHAUSTED|429|quota/i.test(msg);
+      const isAuth = /API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg);
+      res.status(isAuth ? 503 : isQuota ? 429 : 502).json({
+        error: isQuota
+          ? "Đã đạt giới hạn tốc độ AI miễn phí."
+          : isAuth
+            ? "GEMINI_API_KEY không hợp lệ hoặc chưa có quyền."
+            : "Không thể khởi tạo phiên nhận diện trực tiếp.",
+        quota: isQuota,
+        fatal: isAuth
+      });
+    }
   });
 
   // Fallback unary audio transcription (uses high-throughput gemini-3.5-flash-lite first,

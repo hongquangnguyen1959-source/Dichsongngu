@@ -20,6 +20,7 @@ import {
   resampleTo16k,
   translatePair
 } from "./translatorEngine";
+import { OfflineIndicator, PWAInstallButton } from "./components/PWAInstallButton";
 
 interface SpeechRecognitionAlt {
   transcript: string;
@@ -295,6 +296,7 @@ export default function App() {
   const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
   const muteGainNodeRef = useRef<GainNode | null>(null);
   const liveWsRef = useRef<WebSocket | null>(null);
+  const liveTransportRef = useRef<"ws-proxy" | "ephemeral-token" | null>(null);
   const liveCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const liveFinalBufferRef = useRef<string>("");
   const manualFlushRef = useRef<(() => void) | null>(null);
@@ -309,6 +311,24 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/health", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { liveTransport?: string } | null) => {
+        if (!active || !data) return;
+        if (data.liveTransport === "ws-proxy" || data.liveTransport === "ephemeral-token") {
+          liveTransportRef.current = data.liveTransport;
+        }
+      })
+      .catch(() => {
+        // Ignore transient health probe errors
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (screen === "stream") {
@@ -1106,18 +1126,16 @@ export default function App() {
         await ctx.resume();
       }
 
-      const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const pairSpeechCodes = Array.from(
+      const pairSpeechCodesArr = Array.from(
         new Set([LANGS[cur.langB].speech, LANGS[cur.langA].speech])
-      ).join(",");
-      const ws = new WebSocket(
-        `${wsProto}//${window.location.host}/api/live-transcribe?langs=${encodeURIComponent(pairSpeechCodes)}`
       );
-      liveWsRef.current = ws;
+      const pairSpeechCodes = pairSpeechCodesArr.join(",");
 
-      let wsOpened = false;
       let fellBack = false;
       let speakingDecayTimer: ReturnType<typeof setTimeout> | null = null;
+      let directMode = false;
+      let directSetupComplete = false;
+      const pendingDirectPcm: string[] = [];
 
       const commitLiveBuffer = () => {
         if (liveCommitTimerRef.current) {
@@ -1160,74 +1178,68 @@ export default function App() {
         startAiVadCaptureRef.current();
       };
 
-      const connectWatchdog = setTimeout(() => {
-        if (!wsOpened && !fellBack && activeSessionTokenRef.current === sessionToken) {
-          fallbackFromLive(false);
-        }
-      }, 6000);
-
-      ws.onopen = () => {
-        wsOpened = true;
-        clearTimeout(connectWatchdog);
-      };
-
-      ws.onmessage = (event) => {
+      const handleNormalizedLiveEvent = (msg: {
+        type?: string;
+        text?: string;
+        quota?: boolean;
+        fatal?: boolean;
+      }) => {
         if (activeSessionTokenRef.current !== sessionToken) return;
-        try {
-          const msg = JSON.parse(String(event.data || "{}")) as {
-            type?: string;
-            text?: string;
-            quota?: boolean;
-            fatal?: boolean;
-          };
-
-          if (msg.type === "interim" && msg.text) {
-            const combined = smartJoinChunk(liveFinalBufferRef.current, msg.text);
-            if (combined && !isCorruptedTranscript(combined)) {
-              updateInterimDraft(combined);
-            }
-          } else if (msg.type === "final" && msg.text) {
-            const merged = smartJoinChunk(liveFinalBufferRef.current, msg.text);
-            if (merged) {
-              liveFinalBufferRef.current = merged;
-              if (!isCorruptedTranscript(merged)) {
-                updateInterimDraft(merged);
-              }
-              if (liveCommitTimerRef.current) clearTimeout(liveCommitTimerRef.current);
-              const commitWaitMs = stateRef.current.vadSpeed === "natural" ? 1350 : 900;
-              if (/[.!?。！？]$/.test(merged)) {
-                commitLiveBuffer();
-              } else {
-                liveCommitTimerRef.current = setTimeout(commitLiveBuffer, commitWaitMs);
-              }
-            }
-          } else if (msg.type === "turnComplete") {
-            if (liveFinalBufferRef.current.trim()) {
-              commitLiveBuffer();
-            }
-          } else if (msg.type === "error") {
-            clearTimeout(connectWatchdog);
-            fallbackFromLive(Boolean(msg.quota || msg.fatal));
+        if (msg.type === "interim" && msg.text) {
+          const combined = smartJoinChunk(liveFinalBufferRef.current, msg.text);
+          if (combined && !isCorruptedTranscript(combined)) {
+            updateInterimDraft(combined);
           }
-        } catch {
-          // Ignore malformed WS frames
+        } else if (msg.type === "final" && msg.text) {
+          const merged = smartJoinChunk(liveFinalBufferRef.current, msg.text);
+          if (merged) {
+            liveFinalBufferRef.current = merged;
+            if (!isCorruptedTranscript(merged)) {
+              updateInterimDraft(merged);
+            }
+            if (liveCommitTimerRef.current) clearTimeout(liveCommitTimerRef.current);
+            const commitWaitMs = stateRef.current.vadSpeed === "natural" ? 1350 : 900;
+            if (/[.!?。！？]$/.test(merged)) {
+              commitLiveBuffer();
+            } else {
+              liveCommitTimerRef.current = setTimeout(commitLiveBuffer, commitWaitMs);
+            }
+          }
+        } else if (msg.type === "turnComplete") {
+          if (liveFinalBufferRef.current.trim()) {
+            commitLiveBuffer();
+          }
+        } else if (msg.type === "error") {
+          fallbackFromLive(Boolean(msg.quota || msg.fatal));
         }
       };
 
-      ws.onerror = () => {
-        clearTimeout(connectWatchdog);
-        fallbackFromLive(false);
-      };
-
-      ws.onclose = () => {
-        clearTimeout(connectWatchdog);
-        if (liveFinalBufferRef.current.trim()) {
-          commitLiveBuffer();
+      const sendPcmChunkToActiveSocket = (base64Audio: string) => {
+        const activeWs = liveWsRef.current;
+        if (!activeWs) return;
+        if (directMode) {
+          if (activeWs.readyState === WebSocket.OPEN && directSetupComplete) {
+            try {
+              activeWs.send(
+                JSON.stringify({
+                  realtimeInput: {
+                    audio: { data: base64Audio, mimeType: "audio/pcm;rate=16000" }
+                  }
+                })
+              );
+            } catch {
+              // Ignore send failure
+            }
+          } else if (pendingDirectPcm.length < 40) {
+            pendingDirectPcm.push(base64Audio);
+          }
+          return;
         }
-        if (!fellBack && activeSessionTokenRef.current === sessionToken) {
-          const latest = stateRef.current;
-          if (latest.micShouldRun && !latest.isPaused && latest.screen === "stream") {
-            fallbackFromLive(false);
+        if (activeWs.readyState === WebSocket.OPEN) {
+          try {
+            activeWs.send(JSON.stringify({ audio: base64Audio }));
+          } catch {
+            // Ignore send failure
           }
         }
       };
@@ -1277,19 +1289,292 @@ export default function App() {
           speakingDecayTimer = setTimeout(() => setIsUserSpeaking(false), 650);
         }
 
-        if (ws.readyState === WebSocket.OPEN) {
-          const audio = encodePcm16kBase64(frame16k);
-          try {
-            ws.send(JSON.stringify({ audio }));
-          } catch {
-            // Ignore send failure
-          }
-        }
+        const audio = encodePcm16kBase64(frame16k);
+        sendPcmChunkToActiveSocket(audio);
       };
 
       sourceNode.connect(processorNode);
       processorNode.connect(muteGainNode);
       muteGainNode.connect(ctx.destination);
+
+      const connectDirectEphemeralLive = async () => {
+        if (fellBack || activeSessionTokenRef.current !== sessionToken) return;
+        directMode = true;
+        directSetupComplete = false;
+
+        try {
+          const ctrl = new AbortController();
+          const tokenTimeout = setTimeout(() => ctrl.abort(), 8000);
+          const tokenRes = await fetch("/api/live-token", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+            body: JSON.stringify({ languageCodes: pairSpeechCodesArr }),
+            signal: ctrl.signal
+          });
+          clearTimeout(tokenTimeout);
+
+          if (activeSessionTokenRef.current !== sessionToken || fellBack) return;
+          if (!tokenRes.ok) {
+            const errJson = (await tokenRes.json().catch(() => ({}))) as {
+              quota?: boolean;
+              fatal?: boolean;
+            };
+            fallbackFromLive(
+              Boolean(errJson.quota || errJson.fatal || tokenRes.status === 429 || tokenRes.status === 503)
+            );
+            return;
+          }
+
+          const tokenData = (await tokenRes.json()) as {
+            token?: string;
+            model?: string;
+            languageCodes?: string[];
+          };
+          if (!tokenData.token) {
+            fallbackFromLive(false);
+            return;
+          }
+
+          const directUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(tokenData.token)}`;
+          const ws = new WebSocket(directUrl);
+          liveWsRef.current = ws;
+
+          let wsOpened = false;
+          const connectWatchdog = setTimeout(() => {
+            if (!wsOpened && !fellBack && activeSessionTokenRef.current === sessionToken) {
+              fallbackFromLive(false);
+            }
+          }, 7000);
+
+          ws.onopen = () => {
+            wsOpened = true;
+            clearTimeout(connectWatchdog);
+            if (activeSessionTokenRef.current !== sessionToken || fellBack) {
+              ws.close();
+              return;
+            }
+            ws.send(
+              JSON.stringify({
+                setup: {
+                  model: tokenData.model || "models/gemini-3.5-transcribe-live",
+                  generationConfig: {
+                    responseModalities: ["TEXT"]
+                  },
+                  inputAudioTranscription: {
+                    languageCodes: Array.isArray(tokenData.languageCodes)
+                      ? tokenData.languageCodes
+                      : pairSpeechCodesArr
+                  }
+                }
+              })
+            );
+          };
+
+          ws.onmessage = async (event) => {
+            if (activeSessionTokenRef.current !== sessionToken) return;
+            try {
+              const rawText =
+                event.data instanceof Blob
+                  ? await event.data.text()
+                  : event.data instanceof ArrayBuffer
+                    ? new TextDecoder().decode(event.data)
+                    : String(event.data || "{}");
+
+              const parsed = JSON.parse(rawText) as {
+                setupComplete?: unknown;
+                serverContent?: {
+                  interimInputTranscription?: { text?: string };
+                  inputTranscription?: { text?: string };
+                  modelTurn?: { parts?: Array<{ text?: string }> };
+                  turnComplete?: boolean;
+                };
+              };
+
+              if (parsed.setupComplete !== undefined && !directSetupComplete) {
+                directSetupComplete = true;
+                while (pendingDirectPcm.length > 0 && ws.readyState === WebSocket.OPEN) {
+                  const chunk = pendingDirectPcm.shift();
+                  if (chunk) {
+                    ws.send(
+                      JSON.stringify({
+                        realtimeInput: {
+                          audio: { data: chunk, mimeType: "audio/pcm;rate=16000" }
+                        }
+                      })
+                    );
+                  }
+                }
+              }
+
+              const content = parsed.serverContent;
+              if (!content) return;
+
+              const interimRaw = content.interimInputTranscription?.text;
+              if (typeof interimRaw === "string" && interimRaw.length > 0) {
+                if (!/^\[?(silence|noise|music|inaudible)\]?$/i.test(interimRaw.trim())) {
+                  handleNormalizedLiveEvent({ type: "interim", text: interimRaw });
+                }
+              }
+
+              const finalRaw = content.inputTranscription?.text;
+              if (typeof finalRaw === "string" && finalRaw.length > 0) {
+                if (!/^\[?(silence|noise|music|inaudible)\]?$/i.test(finalRaw.trim())) {
+                  handleNormalizedLiveEvent({ type: "final", text: finalRaw });
+                }
+              } else if (!interimRaw && content.modelTurn?.parts?.length) {
+                const partText = content.modelTurn.parts
+                  .map((p) => (typeof p.text === "string" ? p.text : ""))
+                  .join("");
+                if (
+                  partText.trim() &&
+                  !/^\[?(silence|noise|music|inaudible)\]?$/i.test(partText.trim())
+                ) {
+                  handleNormalizedLiveEvent({ type: "final", text: partText });
+                }
+              }
+
+              if (content.turnComplete) {
+                handleNormalizedLiveEvent({ type: "turnComplete" });
+              }
+            } catch {
+              // Ignore malformed frames
+            }
+          };
+
+          ws.onerror = () => {
+            clearTimeout(connectWatchdog);
+            fallbackFromLive(false);
+          };
+
+          ws.onclose = () => {
+            clearTimeout(connectWatchdog);
+            if (liveFinalBufferRef.current.trim()) {
+              commitLiveBuffer();
+            }
+            if (!fellBack && activeSessionTokenRef.current === sessionToken) {
+              const latest = stateRef.current;
+              if (latest.micShouldRun && !latest.isPaused && latest.screen === "stream") {
+                fallbackFromLive(false);
+              }
+            }
+          };
+        } catch {
+          fallbackFromLive(false);
+        }
+      };
+
+      const connectProxyLive = () => {
+        directMode = false;
+        const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(
+          `${wsProto}//${window.location.host}/api/live-transcribe?langs=${encodeURIComponent(pairSpeechCodes)}`
+        );
+        liveWsRef.current = ws;
+
+        let wsOpened = false;
+        let triedDirectUpgrade = false;
+
+        const switchToDirectOrFallback = (quotaOrFatal: boolean) => {
+          if (quotaOrFatal) {
+            fallbackFromLive(true);
+            return;
+          }
+          if (!wsOpened && !triedDirectUpgrade) {
+            triedDirectUpgrade = true;
+            liveTransportRef.current = "ephemeral-token";
+            try {
+              ws.onopen = null;
+              ws.onmessage = null;
+              ws.onerror = null;
+              ws.onclose = null;
+              ws.close();
+            } catch {
+              // Ignore
+            }
+            liveWsRef.current = null;
+            connectDirectEphemeralLive();
+            return;
+          }
+          fallbackFromLive(false);
+        };
+
+        const connectWatchdog = setTimeout(() => {
+          if (!wsOpened && !fellBack && activeSessionTokenRef.current === sessionToken) {
+            switchToDirectOrFallback(false);
+          }
+        }, 4500);
+
+        ws.onopen = () => {
+          wsOpened = true;
+          clearTimeout(connectWatchdog);
+        };
+
+        ws.onmessage = (event) => {
+          if (activeSessionTokenRef.current !== sessionToken) return;
+          try {
+            const msg = JSON.parse(String(event.data || "{}")) as {
+              type?: string;
+              text?: string;
+              quota?: boolean;
+              fatal?: boolean;
+            };
+            if (msg.type === "error") {
+              clearTimeout(connectWatchdog);
+              switchToDirectOrFallback(Boolean(msg.quota || msg.fatal));
+              return;
+            }
+            handleNormalizedLiveEvent(msg);
+          } catch {
+            // Ignore malformed WS frames
+          }
+        };
+
+        ws.onerror = () => {
+          clearTimeout(connectWatchdog);
+          switchToDirectOrFallback(false);
+        };
+
+        ws.onclose = () => {
+          clearTimeout(connectWatchdog);
+          if (liveFinalBufferRef.current.trim()) {
+            commitLiveBuffer();
+          }
+          if (!fellBack && !triedDirectUpgrade && activeSessionTokenRef.current === sessionToken) {
+            const latest = stateRef.current;
+            if (latest.micShouldRun && !latest.isPaused && latest.screen === "stream") {
+              switchToDirectOrFallback(false);
+            }
+          }
+        };
+      };
+
+      // Probe /api/health if transport hasn't been discovered yet (instant on Vercel -> ephemeral-token)
+      let transport = liveTransportRef.current;
+      if (!transport) {
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 2500);
+          const hRes = await fetch("/api/health", { cache: "no-store", signal: ctrl.signal });
+          clearTimeout(t);
+          if (hRes.ok) {
+            const hData = (await hRes.json()) as { liveTransport?: string };
+            if (hData.liveTransport === "ephemeral-token" || hData.liveTransport === "ws-proxy") {
+              transport = hData.liveTransport;
+              liveTransportRef.current = transport;
+            }
+          }
+        } catch {
+          // Default to ws-proxy with automatic ephemeral-token fallback
+        }
+      }
+
+      if (activeSessionTokenRef.current !== sessionToken || fellBack) return;
+      if (transport === "ephemeral-token") {
+        await connectDirectEphemeralLive();
+      } else {
+        connectProxyLive();
+      }
     } catch (err) {
       stopVadAudioCapture();
       const errName = err instanceof Error ? err.name : "";
@@ -1865,6 +2150,7 @@ export default function App() {
           )}
 
           <div className="right-action-pill">
+            {!isStream && <PWAInstallButton variant="icon" onNotify={showToast} />}
             {isStream && (
               <button
                 id="btn-clear-history"
@@ -2432,6 +2718,7 @@ export default function App() {
                   hoặc Gõ chữ ⌨️
                 </button>
               </div>
+              <PWAInstallButton variant="pill" onNotify={showToast} />
             </div>
           </footer>
         )}
@@ -2610,6 +2897,11 @@ export default function App() {
               </div>
 
               <div className="menu-list">
+                <PWAInstallButton
+                  variant="menu"
+                  onNotify={showToast}
+                  onActionStart={() => setMenuOpen(false)}
+                />
                 {QUICK_PAIRS.map((pair) => (
                   <button
                     key={pair.code}
@@ -2880,6 +3172,9 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {/* Offline Connectivity Indicator */}
+        <OfflineIndicator />
 
         {/* Toast Feedback Pill */}
         <div
