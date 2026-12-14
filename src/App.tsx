@@ -360,6 +360,7 @@ export default function App() {
   const lastCommittedLiveRef = useRef<{ text: string; at: number }>({ text: "", at: 0 });
   const liveWsRef = useRef<WebSocket | null>(null);
   const liveTransportRef = useRef<"ws-proxy" | "ephemeral-token" | null>(null);
+  const liveTokenDisabledRef = useRef<boolean>(false);
   const liveCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const liveFinalBufferRef = useRef<string>("");
   const manualFlushRef = useRef<(() => void) | null>(null);
@@ -379,7 +380,7 @@ export default function App() {
     let active = true;
     fetch("/api/health", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { liveTransport?: string } | null) => {
+      .then((data: { liveTransport?: string; missingKey?: boolean } | null) => {
         if (!active || !data) return;
         if (data.liveTransport === "ws-proxy" || data.liveTransport === "ephemeral-token") {
           liveTransportRef.current = data.liveTransport;
@@ -404,11 +405,11 @@ export default function App() {
     }
   }, [utterances, interimDraft, isUserSpeaking, inFlightCount, screen]);
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, durationMs = 2600) => {
     setToastMsg(msg);
     setToastShown(true);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToastShown(false), 2400);
+    toastTimerRef.current = setTimeout(() => setToastShown(false), durationMs);
   }, []);
 
   const ensureSessionStarted = useCallback(() => {
@@ -920,11 +921,12 @@ export default function App() {
               setRecEngine("browser");
               showToast(
                 outcome.errorMsg ||
-                  "Tạm chuyển sang Google Chuẩn (1 ngôn ngữ) — kiểm tra GEMINI_API_KEY để bật Song ngữ"
+                  "Tạm chuyển sang 1 ngôn ngữ — cần thêm GEMINI_API_KEY trong Vercel Settings → Environment Variables rồi Redeploy",
+                6500
               );
               startCloudSpeechRecognizerRef.current();
             } else {
-              showToast(outcome.errorMsg || "Chưa sẵn sàng AI nhận diện giọng nói");
+              showToast(outcome.errorMsg || "Chưa sẵn sàng AI nhận diện giọng nói", 5000);
             }
             return;
           }
@@ -1008,7 +1010,10 @@ export default function App() {
       }
       audioCtxRef.current = ctx;
       if (ctx.state === "suspended") {
-        await ctx.resume();
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise<void>((resolve) => setTimeout(resolve, 600))
+        ]);
       }
 
       const bufSize = ctx.sampleRate <= 24000 ? 2048 : 4096;
@@ -1330,13 +1335,15 @@ export default function App() {
             stateRef.current.recEngine = "browser";
             setRecEngine("browser");
             showToast(
-              customToast || "Tạm chuyển sang Google Chuẩn (1 ngôn ngữ) để nhận diện mượt"
+              customToast || "Tạm chuyển sang Google Chuẩn (1 ngôn ngữ) để nhận diện mượt",
+              6500
             );
             startCloudSpeechRecognizerRef.current();
             return;
           }
         }
-        // Fallback to HTTP VAD (/api/transcribe) — keeps BOTH languages active (Song ngữ 2 chiều)!
+        // Keep BOTH languages active (Song ngữ 2 chiều) via /api/transcribe!
+        liveTokenDisabledRef.current = true;
         startAiVadCaptureRef.current();
       };
 
@@ -1986,8 +1993,12 @@ export default function App() {
         return;
       }
 
-      // Default "Song ngữ AI" mode: real-time persistent Live WebSocket (/api/live-transcribe)
-      // with seamless fallback to /api/transcribe (gemini-3.5-flash-lite) and Google Chuẩn
+      // Default "Song ngữ AI" mode: real-time persistent Live WebSocket (/api/live-transcribe or ephemeral token),
+      // or direct 2-language VAD (/api/transcribe) if ephemeral live token isn't enabled on this key
+      if (liveTokenDisabledRef.current && liveTransportRef.current === "ephemeral-token") {
+        startAiVadCapture();
+        return;
+      }
       startAiLiveStream();
     },
     [startAiLiveStream, startAiVadCapture, startCloudSpeechRecognizer, stopMicrophoneInstance]

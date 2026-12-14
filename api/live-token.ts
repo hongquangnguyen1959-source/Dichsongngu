@@ -57,24 +57,32 @@ function resolveGeminiApiKey(): string {
     process.env.GEMINI_API_KEY ||
     process.env.GOOGLE_API_KEY ||
     process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    process.env.VITE_GEMINI_API_KEY ||
     "";
   const cleaned = raw.trim().replace(/^["']+|["']+$/g, "");
   return cleaned && cleaned !== "MY_GEMINI_API_KEY" ? cleaned : "";
 }
 
-const apiKey = resolveGeminiApiKey();
+let cachedKey = "";
+let cachedTokenAi: GoogleGenAI | null = null;
 
-const tokenAi = apiKey
-  ? new GoogleGenAI({
-      apiKey,
+function getTokenAi(): GoogleGenAI | null {
+  const key = resolveGeminiApiKey();
+  if (!key) return null;
+  if (!cachedTokenAi || cachedKey !== key) {
+    cachedKey = key;
+    cachedTokenAi = new GoogleGenAI({
+      apiKey: key,
       apiVersion: "v1alpha",
       httpOptions: {
         headers: {
           "User-Agent": "aistudio-build"
         }
       }
-    })
-  : null;
+    });
+  }
+  return cachedTokenAi;
+}
 
 function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {
   res.setHeader("Cache-Control", "no-store");
@@ -115,6 +123,7 @@ export default async function handler(req: VercelReq, res: ServerResponse) {
     return;
   }
 
+  const tokenAi = getTokenAi();
   if (!tokenAi) {
     sendJson(res, 503, {
       error: "Chưa cấu hình GEMINI_API_KEY trên Vercel Environment Variables.",
@@ -143,27 +152,57 @@ export default async function handler(req: VercelReq, res: ServerResponse) {
   const now = Date.now();
 
   try {
-    const authToken = await tokenAi.authTokens.create({
-      config: {
-        uses: 1,
-        expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
-        newSessionExpireTime: new Date(now + 5 * 60 * 1000).toISOString(),
-        liveConnectConstraints: {
-          model,
-          config: {
-            responseModalities: [Modality.TEXT],
-            systemInstruction,
-            realtimeInputConfig,
-            inputAudioTranscription: {
-              languageCodes
+    let authToken: { name?: string } | null = null;
+    let usedRichConstraints = true;
+    try {
+      authToken = await tokenAi.authTokens.create({
+        config: {
+          uses: 1,
+          expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
+          newSessionExpireTime: new Date(now + 5 * 60 * 1000).toISOString(),
+          liveConnectConstraints: {
+            model,
+            config: {
+              responseModalities: [Modality.TEXT],
+              systemInstruction,
+              realtimeInputConfig,
+              inputAudioTranscription: {
+                languageCodes
+              }
             }
           }
         }
+      });
+    } catch (richErr) {
+      const richMsg = richErr instanceof Error ? richErr.message : String(richErr);
+      if (/INVALID_ARGUMENT|400/i.test(richMsg)) {
+        usedRichConstraints = false;
+        authToken = await tokenAi.authTokens.create({
+          config: {
+            uses: 1,
+            expireTime: new Date(now + 30 * 60 * 1000).toISOString(),
+            newSessionExpireTime: new Date(now + 5 * 60 * 1000).toISOString(),
+            liveConnectConstraints: {
+              model,
+              config: {
+                responseModalities: [Modality.TEXT],
+                inputAudioTranscription: {
+                  languageCodes
+                }
+              }
+            }
+          }
+        });
+      } else {
+        throw richErr;
       }
-    });
+    }
 
     if (!authToken?.name) {
-      sendJson(res, 502, { error: "Không thể tạo phiên nhận diện trực tiếp." });
+      sendJson(res, 502, {
+        error: "Đang chuyển sang nhận diện Song ngữ AI chuẩn.",
+        fallbackToUnary: true
+      });
       return;
     }
 
@@ -171,23 +210,24 @@ export default async function handler(req: VercelReq, res: ServerResponse) {
       token: authToken.name,
       model,
       languageCodes,
-      systemInstruction,
-      realtimeInputConfig
+      systemInstruction: usedRichConstraints ? systemInstruction : undefined,
+      realtimeInputConfig: usedRichConstraints ? realtimeInputConfig : undefined
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const isQuota = /RESOURCE_EXHAUSTED|429|quota/i.test(msg);
     const isInvalidKey = /API_KEY_INVALID|401/i.test(msg);
-    // Note: Do NOT treat v1alpha 403/404 as fatal for the whole app — unary /api/transcribe
-    // still supports full 2-language Song ngữ AI!
+    // Do NOT mark model-access 403/404 as fatal — unary /api/transcribe supports full 2-language
+    // Song ngữ AI on ALL public Gemini API keys via gemini-2.5-flash fallback!
     sendJson(res, isInvalidKey ? 503 : isQuota ? 429 : 502, {
       error: isQuota
         ? "Đã đạt giới hạn tốc độ AI miễn phí."
         : isInvalidKey
           ? "GEMINI_API_KEY không hợp lệ."
-          : "Không thể khởi tạo phiên Live trực tiếp — đang dùng nhận diện Song ngữ AI chuẩn.",
+          : "Đang dùng nhận diện Song ngữ AI chuẩn cho cả 2 ngôn ngữ.",
       quota: isQuota,
-      fatal: isInvalidKey
+      fatal: isInvalidKey,
+      fallbackToUnary: !isInvalidKey && !isQuota
     });
   }
 }

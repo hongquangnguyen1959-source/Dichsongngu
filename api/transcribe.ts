@@ -23,23 +23,31 @@ function resolveGeminiApiKey(): string {
     process.env.GEMINI_API_KEY ||
     process.env.GOOGLE_API_KEY ||
     process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    process.env.VITE_GEMINI_API_KEY ||
     "";
   const cleaned = raw.trim().replace(/^["']+|["']+$/g, "");
   return cleaned && cleaned !== "MY_GEMINI_API_KEY" ? cleaned : "";
 }
 
-const apiKey = resolveGeminiApiKey();
+let cachedKey = "";
+let cachedAi: GoogleGenAI | null = null;
 
-const ai = apiKey
-  ? new GoogleGenAI({
-      apiKey,
+function getAi(): GoogleGenAI | null {
+  const key = resolveGeminiApiKey();
+  if (!key) return null;
+  if (!cachedAi || cachedKey !== key) {
+    cachedKey = key;
+    cachedAi = new GoogleGenAI({
+      apiKey: key,
       httpOptions: {
         headers: {
           "User-Agent": "aistudio-build"
         }
       }
-    })
-  : null;
+    });
+  }
+  return cachedAi;
+}
 
 const modelCooldownUntil = new Map<string, number>();
 
@@ -98,6 +106,7 @@ export default async function handler(req: VercelReq, res: ServerResponse) {
     return;
   }
 
+  const ai = getAi();
   if (!ai) {
     sendJson(res, 503, {
       error: "Chưa cấu hình GEMINI_API_KEY trên Vercel Environment Variables.",
@@ -134,7 +143,14 @@ export default async function handler(req: VercelReq, res: ServerResponse) {
     `If there is no intelligible human speech (only silence, breath, mic click, or background noise), output exactly: [SILENCE]`;
 
   const startedAt = Date.now();
-  const candidates = ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.5-transcribe"];
+  // Primary approved models first, followed by GA gemini-2.5-flash so external public
+  // Gemini API keys deployed on Vercel always keep 2-language Song ngữ AI working!
+  const candidates = [
+    "gemini-3.5-flash-lite",
+    "gemini-4-hydrogen",
+    "gemini-3.5-transcribe",
+    "gemini-2.5-flash"
+  ];
   const now = Date.now();
   const available = candidates.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
 
@@ -178,23 +194,30 @@ export default async function handler(req: VercelReq, res: ServerResponse) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
       const isQuota = /RESOURCE_EXHAUSTED|429/i.test(msg);
-      const isAuth = /API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg);
+      const isInvalidKey = /API_KEY_INVALID|401/i.test(msg);
+      const isModelUnavailable = /NOT_FOUND|404|PERMISSION_DENIED|403|not supported|not available/i.test(msg);
       if (isQuota) {
         modelCooldownUntil.set(modelName, Date.now() + parseRetryDelayMs(msg));
         continue;
       }
-      if (isAuth) break;
+      if (isModelUnavailable) {
+        // Cache unavailable preview models for 10 minutes on external Vercel keys so
+        // subsequent utterances hit gemini-2.5-flash immediately on the first try!
+        modelCooldownUntil.set(modelName, Date.now() + 10 * 60 * 1000);
+        continue;
+      }
+      if (isInvalidKey) break;
     }
   }
 
   const msg = lastErr instanceof Error ? lastErr.message : String(lastErr);
   const isQuota = /RESOURCE_EXHAUSTED|429/i.test(msg);
-  const isAuth = /API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg);
-  sendJson(res, isAuth ? 503 : isQuota ? 429 : 502, {
+  const isInvalidKey = /API_KEY_INVALID|401/i.test(msg);
+  sendJson(res, isInvalidKey ? 503 : isQuota ? 429 : 502, {
     error: isQuota
       ? "Đã đạt giới hạn tốc độ AI miễn phí — tạm dùng nhận diện Google Chuẩn."
-      : isAuth
-        ? "GEMINI_API_KEY không hợp lệ hoặc chưa có quyền."
+      : isInvalidKey
+        ? "GEMINI_API_KEY không hợp lệ hoặc bị thu hồi."
         : "Không thể nhận diện âm thanh lúc này."
   });
 }

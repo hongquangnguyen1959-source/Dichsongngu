@@ -5,6 +5,7 @@ function resolveGeminiApiKey(): string {
     process.env.GEMINI_API_KEY ||
     process.env.GOOGLE_API_KEY ||
     process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    process.env.VITE_GEMINI_API_KEY ||
     "";
   const cleaned = raw.trim().replace(/^["']+|["']+$/g, "");
   return cleaned && cleaned !== "MY_GEMINI_API_KEY" ? cleaned : "";
@@ -22,6 +23,7 @@ export default function handler(_req: IncomingMessage, res: ServerResponse) {
   sendJson(res, 200, {
     ok: true,
     aiReady,
+    missingKey: !aiReady,
     liveTransport: "ephemeral-token"
   });
 }
