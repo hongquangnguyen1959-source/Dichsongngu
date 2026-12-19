@@ -63,11 +63,28 @@ interface SpeechRecognitionLike {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
+interface AndroidAudioBridge {
+  playBase64: (base64: string, mimeType: string, playId: string) => void;
+  stop: () => void;
+  isPlaying: () => boolean;
+}
+
+interface AndroidTtsBridge {
+  speak: (text: string, langTag: string, rate: number, uttId: string) => void;
+  speakWithGender?: (text: string, langTag: string, rate: number, gender: string, uttId: string) => void;
+  stop: () => void;
+  isSpeaking: () => boolean;
+  getVoicesJson: () => string;
+}
+
 declare global {
   interface Window {
     SpeechRecognition?: SpeechRecognitionCtor;
     webkitSpeechRecognition?: SpeechRecognitionCtor;
     webkitAudioContext?: typeof AudioContext;
+    AndroidAudio?: AndroidAudioBridge;
+    AndroidTTS?: AndroidTtsBridge;
+    __hcAudioEvent?: (type: string, playId: string) => void;
   }
 }
 
@@ -153,6 +170,72 @@ function safeSetStorage(key: string, val: string): void {
   } catch {
     // Ignore storage errors
   }
+}
+
+function isAndroidApkHost(): boolean {
+  return typeof navigator !== "undefined" && /HaiChieuApp/i.test(navigator.userAgent || "");
+}
+
+function getMicAudioConstraints(): MediaTrackConstraints {
+  // On Android WebView, echoCancellation: true forces AudioManager into MODE_IN_COMMUNICATION
+  // (8kHz narrowband earpiece / muffled speakerphone). Disabling it inside our APK keeps
+  // Android in MODE_NORMAL for full-range Hi-Fi loudspeaker output, while TTS playback
+  // is already muted out of the mic capture pipeline via isTtsPlayingRef & ttsMuteUntilRef.
+  return {
+    channelCount: 1,
+    echoCancellation: !isAndroidApkHost(),
+    noiseSuppression: true,
+    autoGainControl: true
+  };
+}
+
+function arrayBufferToBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    binary += String.fromCharCode(...sub);
+  }
+  return btoa(binary);
+}
+
+function pickBestBrowserVoice(
+  voices: SpeechSynthesisVoice[],
+  bcp: string,
+  gender: "female" | "male"
+): SpeechSynthesisVoice | null {
+  if (!voices.length) return null;
+  const targetFull = bcp.toLowerCase();
+  const targetBase = targetFull.split("-")[0];
+
+  const femaleHints = /hoaimy|linh|xiaoxiao|xiaoyi|hsiaochen|nanami|sunhi|ava|jenny|aria|samantha|female|woman|nu|nữ|gft|vic|wavenet-a|wavenet-c|neural2-a/i;
+  const maleHints = /namminh|an\b|yunxi|yunjhe|keita|injoon|andrew|guy|davis|daniel|male|man|nam|vid|wavenet-b|wavenet-d|neural2-d/i;
+
+  let best: SpeechSynthesisVoice | null = null;
+  let bestScore = -1000;
+
+  for (const v of voices) {
+    const vLang = (v.lang || "").toLowerCase();
+    const vName = (v.name || "").toLowerCase();
+    if (!vLang.startsWith(targetBase)) continue;
+
+    let score = 0;
+    if (vLang === targetFull || vLang.startsWith(targetFull)) score += 40;
+    if (/natural|neural|wavenet|online|network|enhanced|premium|studio/i.test(vName)) score += 60;
+    if (/google|microsoft|apple|siri/i.test(vName)) score += 25;
+    if (!v.localService) score += 18;
+    if (/espeak|pico|compact/i.test(vName)) score -= 80;
+
+    if (gender === "female" && femaleHints.test(vName)) score += 15;
+    if (gender === "male" && maleHints.test(vName)) score += 15;
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = v;
+    }
+  }
+  return best;
 }
 
 function getInitialLangs(): { langA: LangCode; langB: LangCode } {
@@ -291,6 +374,8 @@ export default function App() {
   const savedEngine = safeGetStorage("hc_rec_engine_v4");
   const savedVadSpeed = safeGetStorage("hc_vad_speed");
   const savedZh = safeGetStorage("hc_zh_script");
+  const savedVoiceMode = safeGetStorage("hc_voice_mode");
+  const savedVoiceGender = safeGetStorage("hc_voice_gender");
 
   const [screen, setScreen] = useState<"home" | "stream">("home");
   const [langA, setLangA] = useState<LangCode>(initialLangs.langA);
@@ -307,6 +392,12 @@ export default function App() {
   );
   const [vadSpeed, setVadSpeed] = useState<"fast" | "natural">(
     savedVadSpeed === "natural" ? "natural" : "fast"
+  );
+  const [voiceMode, setVoiceMode] = useState<"ai" | "fast">(
+    savedVoiceMode === "fast" ? "fast" : "ai"
+  );
+  const [voiceGender, setVoiceGender] = useState<"female" | "male">(
+    savedVoiceGender === "male" ? "male" : "female"
   );
 
   const [showPinyin, setShowPinyin] = useState<boolean>(safeGetStorage("hc_pinyin") !== "false");
@@ -339,6 +430,8 @@ export default function App() {
     cloudActiveSide,
     recEngine,
     vadSpeed,
+    voiceMode,
+    voiceGender,
     showPinyin,
     autoSpeak,
     isPaused,
@@ -352,6 +445,8 @@ export default function App() {
     cloudActiveSide,
     recEngine,
     vadSpeed,
+    voiceMode,
+    voiceGender,
     showPinyin,
     autoSpeak,
     isPaused,
@@ -400,6 +495,11 @@ export default function App() {
   const liveFinalBufferRef = useRef<string>("");
   const manualFlushRef = useRef<(() => void) | null>(null);
   const ttsMuteUntilRef = useRef<number>(0);
+  const isTtsPlayingRef = useRef<boolean>(false);
+  const ttsAudioElRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const ttsPlaySeqRef = useRef<number>(0);
+  const ttsAudioCacheRef = useRef<Map<string, { url: string; b64: string; mime: string }>>(new Map());
   const activeSessionTokenRef = useRef<number>(0);
   const transcribeChainRef = useRef<Promise<void>>(Promise.resolve());
   const aiErrorCountRef = useRef<number>(0);
@@ -453,33 +553,259 @@ export default function App() {
     }
   }, []);
 
-  const speakText = useCallback(
-    (text: string, langCode: LangCode) => {
-      if (!text || !text.trim()) return;
+  const stopActiveTts = useCallback(() => {
+    ttsPlaySeqRef.current += 1;
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
+    if (ttsAudioElRef.current) {
+      try {
+        ttsAudioElRef.current.pause();
+        ttsAudioElRef.current.onplay = null;
+        ttsAudioElRef.current.onended = null;
+        ttsAudioElRef.current.onerror = null;
+      } catch {
+        // Ignore
+      }
+      ttsAudioElRef.current = null;
+    }
+    if (typeof window !== "undefined") {
+      try {
+        window.AndroidAudio?.stop();
+      } catch {
+        // Ignore
+      }
+      if ("speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore
+        }
+      }
+    }
+    isTtsPlayingRef.current = false;
+  }, []);
+
+  const speakWithDeviceFallback = useCallback(
+    (text: string, langCode: LangCode, gender: "female" | "male", playSeq: number) => {
+      if (ttsPlaySeqRef.current !== playSeq) return;
+      const bcp = LANGS[langCode]?.speech || "vi-VN";
+      const rate = LANGS[langCode]?.hasRoman ? 0.96 : 0.99;
+
+      if (typeof window !== "undefined" && window.AndroidTTS?.speakWithGender) {
+        const uttId = `utt_${playSeq}_${Date.now()}`;
+        isTtsPlayingRef.current = true;
+        ttsMuteUntilRef.current = performance.now() + 900;
+        window.__hcAudioEvent = (type: string, id: string) => {
+          if (id !== uttId) return;
+          if (type === "start") {
+            isTtsPlayingRef.current = true;
+          } else {
+            isTtsPlayingRef.current = false;
+            ttsMuteUntilRef.current = performance.now() + 550;
+          }
+        };
+        window.AndroidTTS.speakWithGender(text, bcp, rate, gender, uttId);
+        return;
+      }
+
       if (!("speechSynthesis" in window)) {
         showToast("Trình duyệt không hỗ trợ phát âm");
         return;
       }
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      const bcp = LANGS[langCode]?.speech || "vi-VN";
       u.lang = bcp;
-      u.rate = LANGS[langCode]?.hasRoman ? 0.94 : 1.0;
+      u.rate = rate;
+      u.pitch = 1.0;
       const voices = window.speechSynthesis.getVoices();
-      const matched =
-        voices.find((v) => v.lang.toLowerCase().startsWith(bcp.toLowerCase())) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith(bcp.split("-")[0]));
+      const matched = pickBestBrowserVoice(voices, bcp, gender);
       if (matched) u.voice = matched;
+      isTtsPlayingRef.current = true;
       ttsMuteUntilRef.current = performance.now() + 900;
       u.onend = () => {
+        isTtsPlayingRef.current = false;
         ttsMuteUntilRef.current = performance.now() + 550;
       };
       u.onerror = () => {
+        isTtsPlayingRef.current = false;
         ttsMuteUntilRef.current = performance.now() + 350;
       };
       window.speechSynthesis.speak(u);
     },
     [showToast]
+  );
+
+  const speakText = useCallback(
+    (
+      text: string,
+      langCode: LangCode,
+      opts?: { mode?: "ai" | "fast"; gender?: "female" | "male" }
+    ) => {
+      const clean = (text || "").trim();
+      if (!clean) return;
+
+      stopActiveTts();
+      const playSeq = ttsPlaySeqRef.current;
+      const mode = opts?.mode ?? stateRef.current.voiceMode;
+      const gender = opts?.gender ?? stateRef.current.voiceGender;
+
+      const playEntry = (entry: { url: string; b64: string; mime: string }): Promise<boolean> => {
+        if (ttsPlaySeqRef.current !== playSeq) return Promise.resolve(true);
+
+        // Inside Android APK: use native MediaPlayer (USAGE_MEDIA + CONTENT_TYPE_SPEECH)
+        // for crystal-clear full-range loudspeaker audio without WebView AudioTrack muffling.
+        if (typeof window !== "undefined" && window.AndroidAudio?.playBase64 && entry.b64) {
+          return new Promise<boolean>((resolve) => {
+            const playId = `aud_${playSeq}_${Date.now()}`;
+            isTtsPlayingRef.current = true;
+            ttsMuteUntilRef.current = performance.now() + 1200;
+            window.__hcAudioEvent = (type: string, id: string) => {
+              if (id !== playId) return;
+              if (type === "start") {
+                isTtsPlayingRef.current = true;
+              } else if (type === "end") {
+                isTtsPlayingRef.current = false;
+                ttsMuteUntilRef.current = performance.now() + 550;
+                resolve(true);
+              } else if (type === "error") {
+                isTtsPlayingRef.current = false;
+                ttsMuteUntilRef.current = performance.now() + 350;
+                resolve(false);
+              }
+            };
+            try {
+              window.AndroidAudio!.playBase64(entry.b64, entry.mime, playId);
+            } catch {
+              isTtsPlayingRef.current = false;
+              resolve(false);
+            }
+          });
+        }
+
+        // Standard Web Browser: play via HTML5 Audio element at full fidelity
+        return new Promise<boolean>((resolve) => {
+          try {
+            const audio = new Audio(entry.url);
+            audio.volume = 1.0;
+            ttsAudioElRef.current = audio;
+            isTtsPlayingRef.current = true;
+            ttsMuteUntilRef.current = performance.now() + 1200;
+            audio.onplay = () => {
+              isTtsPlayingRef.current = true;
+            };
+            audio.onended = () => {
+              if (ttsAudioElRef.current === audio) ttsAudioElRef.current = null;
+              isTtsPlayingRef.current = false;
+              ttsMuteUntilRef.current = performance.now() + 550;
+              resolve(true);
+            };
+            audio.onerror = () => {
+              if (ttsAudioElRef.current === audio) ttsAudioElRef.current = null;
+              isTtsPlayingRef.current = false;
+              ttsMuteUntilRef.current = performance.now() + 350;
+              resolve(false);
+            };
+            const p = audio.play();
+            if (p && typeof p.catch === "function") {
+              p.catch(() => {
+                if (ttsAudioElRef.current === audio) ttsAudioElRef.current = null;
+                isTtsPlayingRef.current = false;
+                resolve(false);
+              });
+            }
+          } catch {
+            isTtsPlayingRef.current = false;
+            resolve(false);
+          }
+        });
+      };
+
+      // Offline: use smart device voice directly
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        speakWithDeviceFallback(clean, langCode, gender, playSeq);
+        return;
+      }
+
+      const cacheKey = `${mode}|${gender}|${langCode}|${clean}`;
+      const cached = ttsAudioCacheRef.current.get(cacheKey);
+      if (cached) {
+        ttsAudioCacheRef.current.delete(cacheKey);
+        ttsAudioCacheRef.current.set(cacheKey, cached);
+        playEntry(cached).then((ok) => {
+          if (!ok && ttsPlaySeqRef.current === playSeq) {
+            speakWithDeviceFallback(clean, langCode, gender, playSeq);
+          }
+        });
+        return;
+      }
+
+      const ctrl = new AbortController();
+      ttsAbortRef.current = ctrl;
+      const timeoutMs = mode === "ai" ? 9500 : 5000;
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+
+      fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          text: clean.slice(0, 800),
+          lang: langCode,
+          gender,
+          mode
+        }),
+        signal: ctrl.signal
+      })
+        .then(async (res) => {
+          clearTimeout(timer);
+          if (!res.ok) throw new Error(`tts ${res.status}`);
+          const mime = (res.headers.get("content-type") || "audio/mpeg").split(";")[0].trim();
+          const buf = await res.arrayBuffer();
+          if (buf.byteLength < 120) throw new Error("empty tts audio");
+          return { buf, mime };
+        })
+        .then(async ({ buf, mime }) => {
+          if (ttsPlaySeqRef.current !== playSeq) return;
+          const blob = new Blob([buf], { type: mime });
+          const url = URL.createObjectURL(blob);
+          const b64 =
+            typeof window !== "undefined" && window.AndroidAudio?.playBase64
+              ? arrayBufferToBase64(buf)
+              : "";
+          const entry = { url, b64, mime };
+
+          const cache = ttsAudioCacheRef.current;
+          cache.set(cacheKey, entry);
+          while (cache.size > 60) {
+            const firstKey = cache.keys().next().value;
+            if (firstKey !== undefined) {
+              const evicted = cache.get(firstKey);
+              cache.delete(firstKey);
+              if (evicted?.url) {
+                try {
+                  URL.revokeObjectURL(evicted.url);
+                } catch {
+                  // Ignore
+                }
+              }
+            }
+          }
+
+          const ok = await playEntry(entry);
+          if (!ok && ttsPlaySeqRef.current === playSeq) {
+            speakWithDeviceFallback(clean, langCode, gender, playSeq);
+          }
+        })
+        .catch(() => {
+          clearTimeout(timer);
+          if (ttsPlaySeqRef.current === playSeq) {
+            speakWithDeviceFallback(clean, langCode, gender, playSeq);
+          }
+        });
+    },
+    [speakWithDeviceFallback, stopActiveTts]
   );
 
   const copyText = useCallback(
@@ -1034,12 +1360,7 @@ export default function App() {
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        }
+        audio: getMicAudioConstraints()
       });
 
       const cur = stateRef.current;
@@ -1155,8 +1476,9 @@ export default function App() {
         }
 
         const ttsActive =
-          "speechSynthesis" in window &&
-          (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+          isTtsPlayingRef.current ||
+          ("speechSynthesis" in window &&
+            (window.speechSynthesis.speaking || window.speechSynthesis.pending));
         if (ttsActive) {
           ttsMuteUntilRef.current = performance.now() + 550;
           if (speaking) {
@@ -1287,12 +1609,7 @@ export default function App() {
       // Enable echoCancellation, noiseSuppression & autoGainControl so ambient room/fan noise
       // never corrupts speech syllables or triggers phantom language switches on mobile mics.
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        }
+        audio: getMicAudioConstraints()
       });
 
       const cur = stateRef.current;
@@ -1500,8 +1817,9 @@ export default function App() {
 
         const nowMs = performance.now();
         const ttsActive =
-          "speechSynthesis" in window &&
-          (window.speechSynthesis.speaking || window.speechSynthesis.pending);
+          isTtsPlayingRef.current ||
+          ("speechSynthesis" in window &&
+            (window.speechSynthesis.speaking || window.speechSynthesis.pending));
         if (ttsActive) {
           ttsMuteUntilRef.current = nowMs + 550;
           return;
@@ -2083,9 +2401,10 @@ export default function App() {
 
     return () => {
       clearTimeout(warmupTimer);
+      stopActiveTts();
       stopMicrophoneInstance();
     };
-  }, [stopMicrophoneInstance]);
+  }, [stopActiveTts, stopMicrophoneInstance]);
 
   // ========================================================================
   // USER ACTIONS
@@ -2112,6 +2431,7 @@ export default function App() {
     stateRef.current.screen = "home";
     setMicShouldRun(false);
     setIsPaused(false);
+    stopActiveTts();
     stopMicrophoneInstance();
     setScreen("home");
   };
@@ -3415,6 +3735,92 @@ export default function App() {
                       }}
                     >
                       Tự nhiên
+                    </button>
+                  </div>
+                </div>
+
+                <div className="setting-row">
+                  <div className="setting-label">
+                    <strong>Chất lượng giọng đọc</strong>
+                    <span>AI giống người thật (24kHz) hoặc Nhanh HD</span>
+                  </div>
+                  <div className="pill-segment">
+                    <button
+                      id="set-voice-ai"
+                      className={voiceMode === "ai" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setVoiceMode("ai");
+                        stateRef.current.voiceMode = "ai";
+                        safeSetStorage("hc_voice_mode", "ai");
+                        showToast("Giọng đọc AI tự nhiên như người thật");
+                        speakText("Xin chào, đây là giọng đọc tự nhiên mới.", "vi", {
+                          mode: "ai",
+                          gender: stateRef.current.voiceGender
+                        });
+                      }}
+                    >
+                      AI Tự nhiên
+                    </button>
+                    <button
+                      id="set-voice-fast"
+                      className={voiceMode === "fast" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setVoiceMode("fast");
+                        stateRef.current.voiceMode = "fast";
+                        safeSetStorage("hc_voice_mode", "fast");
+                        showToast("Giọng đọc Nhanh HD rõ nét");
+                        speakText("Xin chào, đây là giọng đọc nhanh rõ nét.", "vi", {
+                          mode: "fast",
+                          gender: stateRef.current.voiceGender
+                        });
+                      }}
+                    >
+                      Nhanh HD
+                    </button>
+                  </div>
+                </div>
+
+                <div className="setting-row">
+                  <div className="setting-label">
+                    <strong>Giọng người đọc</strong>
+                    <span>Chọn giọng Nữ ấm áp hoặc Nam trầm ấm</span>
+                  </div>
+                  <div className="pill-segment">
+                    <button
+                      id="set-gender-female"
+                      className={voiceGender === "female" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setVoiceGender("female");
+                        stateRef.current.voiceGender = "female";
+                        safeSetStorage("hc_voice_gender", "female");
+                        showToast("Đã chọn giọng Nữ ấm áp");
+                        speakText("Xin chào, tôi sẽ đọc bản dịch bằng giọng nữ ấm áp.", "vi", {
+                          mode: stateRef.current.voiceMode,
+                          gender: "female"
+                        });
+                      }}
+                    >
+                      Nữ ấm áp
+                    </button>
+                    <button
+                      id="set-gender-male"
+                      className={voiceGender === "male" ? "is-on" : ""}
+                      type="button"
+                      onClick={() => {
+                        setVoiceGender("male");
+                        stateRef.current.voiceGender = "male";
+                        safeSetStorage("hc_voice_gender", "male");
+                        showToast("Đã chọn giọng Nam trầm ấm");
+                        speakText("Xin chào, tôi sẽ đọc bản dịch bằng giọng nam trầm ấm.", "vi", {
+                          mode: stateRef.current.voiceMode,
+                          gender: "male"
+                        });
+                      }}
+                    >
+                      Nam trầm
                     </button>
                   </div>
                 </div>

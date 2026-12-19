@@ -12,6 +12,7 @@ import {
   Modality,
   StartSensitivity
 } from "@google/genai";
+import ttsHandler from "./api/tts.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -162,6 +163,10 @@ async function startServer() {
       missingKey: !aiReady,
       liveTransport: "ws-proxy"
     });
+  });
+
+  app.post("/api/tts", async (req, res) => {
+    await ttsHandler(req, res);
   });
 
   app.post("/api/live-token", async (req, res) => {

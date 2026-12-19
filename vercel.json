@@ -9,6 +9,9 @@
     },
     "api/live-token.ts": {
       "maxDuration": 15
+    },
+    "api/tts.ts": {
+      "maxDuration": 25
     }
   },
   "headers": [
