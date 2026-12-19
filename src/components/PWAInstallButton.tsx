@@ -200,7 +200,7 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div className="offline-pill" role="status" aria-live="polite">
       <span className="offline-dot" aria-hidden="true" />
-      <span>Đang ngoại tuyến — Cần mạng để dịch trực tiếp</span>
+      <span>Ngoại tuyến — Đang dùng từ điển offline &amp; câu đã lưu</span>
     </div>
   );
 };

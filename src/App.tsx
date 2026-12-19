@@ -15,6 +15,7 @@ import {
   fetchGtx,
   formatElapsed,
   generateLocalRomanization,
+  getCachedTranslation,
   isCorruptedTranscript,
   isNoiseOrForeignHallucination,
   isValidLangCode,
@@ -220,7 +221,7 @@ function smartJoinChunk(existing: string, incomingRaw: string): string {
   // Cumulative replacement (case-insensitive) when backend revises capitalization or extends phrase
   if (incomingLower.startsWith(existingLower)) return incomingTrim;
   // Ignore exact duplicate tail already buffered
-  if (existingLower.endsWith(incomingLower)) return existing;
+  if (existingLower.endsWith(incomingLower) || existingLower === incomingLower) return existing;
 
   // If the recognizer revised a short opening mis-guess into another script (e.g. CJK -> Vietnamese),
   // replace with the revised phrase instead of gluing two different scripts into one garbled line.
@@ -234,6 +235,39 @@ function smartJoinChunk(existing: string, incomingRaw: string): string {
     (existingHasLatin && !existingHasCjk && incomingHasCjk && !incomingHasLatin && existing.length <= 14 && incomingTrim.length >= 3)
   ) {
     return incomingTrim;
+  }
+
+  // Handle mid-sentence recognizer revisions (e.g. "Đường Tăng Bắc Kinh" -> "Đường tới Bắc Kinh có gì vui?")
+  // so updated wording replaces the earlier guess instead of duplicating the sentence.
+  const exWords = existingLower.replace(/[.,!?。，！？]/g, "").split(/\s+/).filter(Boolean);
+  const inWords = incomingLower.replace(/[.,!?。，！？]/g, "").split(/\s+/).filter(Boolean);
+  if (!existingHasCjk && !incomingHasCjk && exWords.length >= 2 && inWords.length >= exWords.length) {
+    const exSet = new Set(exWords);
+    let sharedPrefixOrMatch = 0;
+    for (let i = 0; i < exWords.length; i++) {
+      if (inWords[i] === exWords[i] || exSet.has(inWords[i])) {
+        sharedPrefixOrMatch++;
+      }
+    }
+    if (sharedPrefixOrMatch / exWords.length >= 0.5 && inWords[0] === exWords[0]) {
+      return incomingTrim;
+    }
+  }
+
+  // Deduplicate overlapping suffix/prefix between consecutive chunks
+  const maxOverlap = Math.min(existingLower.length, incomingLower.length);
+  for (let len = maxOverlap; len >= 2; len--) {
+    if (existingLower.endsWith(incomingLower.slice(0, len))) {
+      const boundaryOk =
+        existingHasCjk ||
+        incomingHasCjk ||
+        len >= 4 ||
+        (len === existingLower.length || /\s/.test(existing[existing.length - len - 1])) &&
+          (len === incomingLower.length || /\s/.test(incomingTrim[len]));
+      if (boundaryOk) {
+        return `${existing}${incomingTrim.slice(len)}`.replace(/\s+/g, " ").trim();
+      }
+    }
   }
 
   const lastChar = existing[existing.length - 1];
@@ -357,6 +391,7 @@ export default function App() {
   const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
   const muteGainNodeRef = useRef<GainNode | null>(null);
   const isUserSpeakingRef = useRef<boolean>(false);
+  const speakingDecayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastCommittedLiveRef = useRef<{ text: string; at: number }>({ text: "", at: 0 });
   const liveWsRef = useRef<WebSocket | null>(null);
   const liveTransportRef = useRef<"ws-proxy" | "ephemeral-token" | null>(null);
@@ -571,22 +606,43 @@ export default function App() {
         ? generateLocalRomanization(text, dir.src) || (sameDirection ? prevDraft.srcPinyin : "")
         : "";
 
+      // Instant 0ms lookup from persistent cache (and offline phrasebook when offline)
+      const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
+      const instantHit = getCachedTranslation(text, dir.src, dir.tgt, isOfflineNow);
+
       const nextDraft: InterimDraft = {
         speaker: dir.speaker,
         srcLang: dir.src,
         tgtLang: dir.tgt,
         original: text,
-        srcPinyin: instantSrcPinyin,
-        translated:
-          sameDirection &&
-          prevDraft.translated &&
-          prevDraft.translated !== "Đang dịch trực tiếp..."
+        srcPinyin:
+          (instantHit?.sRoman && LANGS[dir.src]?.hasRoman ? instantHit.sRoman : "") ||
+          instantSrcPinyin,
+        translated: instantHit?.text
+          ? instantHit.text
+          : sameDirection &&
+              prevDraft.translated &&
+              prevDraft.translated !== "Đang dịch trực tiếp..."
             ? prevDraft.translated
-            : "Đang dịch trực tiếp...",
-        pinyin: sameDirection ? prevDraft.pinyin : ""
+            : isOfflineNow
+              ? "Không có sẵn bản dịch ngoại tuyến"
+              : "Đang dịch trực tiếp...",
+        pinyin: instantHit?.text
+          ? LANGS[dir.tgt]?.hasRoman
+            ? instantHit.tRoman || generateLocalRomanization(instantHit.text, dir.tgt)
+            : ""
+          : sameDirection
+            ? prevDraft.pinyin
+            : ""
       };
       interimDraftRef.current = nextDraft;
       setInterimDraft(nextDraft);
+
+      // Skip network pipeline if we already have an exact online cache hit or we're offline
+      if ((instantHit && !instantHit.offline) || isOfflineNow) {
+        interimPendingRef.current = null;
+        return;
+      }
 
       interimPendingRef.current = { text, src: dir.src, tgt: dir.tgt };
       pumpInterimPipeline();
@@ -622,13 +678,17 @@ export default function App() {
         if (utteranceTxSeqRef.current.get(item.id) !== seq) return item;
 
         const txMs = Math.round(performance.now() - txStart);
-        const finalText = res.text || item.original;
+        const offlineMissed = Boolean(res.offline && !res.text);
+        const finalText = offlineMissed
+          ? "Ngoại tuyến — chưa lưu bản dịch câu này."
+          : res.text || item.original;
         const finalSrcPinyin = LANGS[item.srcLang]?.hasRoman
           ? res.sRoman || generateLocalRomanization(item.original, item.srcLang) || item.srcPinyin
           : "";
-        const finalTgtPinyin = LANGS[item.tgtLang]?.hasRoman
-          ? res.tRoman || generateLocalRomanization(finalText, item.tgtLang) || item.pinyin
-          : "";
+        const finalTgtPinyin =
+          !offlineMissed && LANGS[item.tgtLang]?.hasRoman
+            ? res.tRoman || generateLocalRomanization(finalText, item.tgtLang) || item.pinyin
+            : "";
 
         const updated: UtteranceItem = {
           ...item,
@@ -640,7 +700,7 @@ export default function App() {
         utteranceStoreRef.current.set(item.id, updated);
         setUtterances((list) => list.map((u) => (u.id === item.id ? updated : u)));
 
-        if (stateRef.current.autoSpeak && updated.translated) {
+        if (!offlineMissed && stateRef.current.autoSpeak && updated.translated) {
           speakText(updated.translated, updated.tgtLang);
         }
         return updated;
@@ -721,6 +781,10 @@ export default function App() {
 
   const stopVadAudioCapture = useCallback(() => {
     manualFlushRef.current = null;
+    if (speakingDecayTimerRef.current) {
+      clearTimeout(speakingDecayTimerRef.current);
+      speakingDecayTimerRef.current = null;
+    }
     isUserSpeakingRef.current = false;
     setIsUserSpeaking(false);
     if (liveCommitTimerRef.current) {
@@ -1281,7 +1345,6 @@ export default function App() {
       const liveSpeed = cur.vadSpeed;
 
       let fellBack = false;
-      let speakingDecayTimer: ReturnType<typeof setTimeout> | null = null;
       let directMode = false;
       let directSetupComplete = false;
       const pendingDirectPcm: string[] = [];
@@ -1324,7 +1387,10 @@ export default function App() {
       const fallbackFromLive = (reasonIsQuota: boolean, customToast?: string) => {
         if (fellBack || activeSessionTokenRef.current !== sessionToken) return;
         fellBack = true;
-        if (speakingDecayTimer) clearTimeout(speakingDecayTimer);
+        if (speakingDecayTimerRef.current) {
+          clearTimeout(speakingDecayTimerRef.current);
+          speakingDecayTimerRef.current = null;
+        }
         stopVadAudioCapture();
         const latest = stateRef.current;
         if (!latest.micShouldRun || latest.isPaused || latest.screen !== "stream") return;
@@ -1382,7 +1448,7 @@ export default function App() {
             }
           }
         } else if (msg.type === "turnComplete") {
-          if (liveFinalBufferRef.current.trim()) {
+          if (liveFinalBufferRef.current.trim() || interimDraftRef.current?.original?.trim()) {
             commitLiveBuffer();
           }
         } else if (msg.type === "error") {
@@ -1462,10 +1528,12 @@ export default function App() {
             isUserSpeakingRef.current = true;
             setIsUserSpeaking(true);
           }
-          if (speakingDecayTimer) clearTimeout(speakingDecayTimer);
-          speakingDecayTimer = setTimeout(() => {
-            isUserSpeakingRef.current = false;
-            setIsUserSpeaking(false);
+          if (speakingDecayTimerRef.current) clearTimeout(speakingDecayTimerRef.current);
+          speakingDecayTimerRef.current = setTimeout(() => {
+            if (activeSessionTokenRef.current === sessionToken) {
+              isUserSpeakingRef.current = false;
+              setIsUserSpeaking(false);
+            }
           }, 650);
         } else if (rms < 0.0018 && nowMs - lastVoiceMs > 450) {
           // Soft ambient-hiss suppression when truly quiet so server VAD detects
@@ -2125,6 +2193,20 @@ export default function App() {
     const next = !showPinyin;
     setShowPinyin(next);
     safeSetStorage("hc_pinyin", String(next));
+    if (next) {
+      // Immediately backfill local Pinyin/Korean romanization for any existing rows
+      setUtterances((list) =>
+        list.map((u) => ({
+          ...u,
+          srcPinyin:
+            u.srcPinyin ||
+            (LANGS[u.srcLang]?.hasRoman ? generateLocalRomanization(u.original, u.srcLang) : ""),
+          pinyin:
+            u.pinyin ||
+            (LANGS[u.tgtLang]?.hasRoman ? generateLocalRomanization(u.translated, u.tgtLang) : "")
+        }))
+      );
+    }
     showToast(next ? "Đã bật phiên âm Pinyin / Romaji / Hàn" : "Đã ẩn phiên âm");
   };
 
@@ -2183,6 +2265,10 @@ export default function App() {
   const handleQuickSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (quickPrewarmTimerRef.current) clearTimeout(quickPrewarmTimerRef.current);
+    if (quickPrewarmAbortRef.current) {
+      quickPrewarmAbortRef.current.abort();
+      quickPrewarmAbortRef.current = null;
+    }
     const val = quickInputValue.trim();
     if (!val) return;
     setQuickInputValue("");
@@ -2247,7 +2333,17 @@ export default function App() {
       clearTimeout(liveCommitTimerRef.current);
       liveCommitTimerRef.current = null;
     }
+    if (quickPrewarmTimerRef.current) {
+      clearTimeout(quickPrewarmTimerRef.current);
+      quickPrewarmTimerRef.current = null;
+    }
+    if (quickPrewarmAbortRef.current) {
+      quickPrewarmAbortRef.current.abort();
+      quickPrewarmAbortRef.current = null;
+    }
     liveFinalBufferRef.current = "";
+    lastCommittedLiveRef.current = { text: "", at: 0 };
+    utteranceTxSeqRef.current.clear();
     clearInterimCard();
     utteranceStoreRef.current.clear();
     setUtterances([]);

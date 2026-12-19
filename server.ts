@@ -68,8 +68,19 @@ function buildLiveVadConfig(speed?: string) {
 const SILENCE_NOISE_RE =
   /^(\[?silence\]?|\[?no speech\]?|\[?noise\]?|\[?music\]?|\[?applause\]?|\[?inaudible\]?|\(silence\)|\(music\)|\(nhạc\)|\(音楽\)|♪+|\d{1,2}:\d{2}(?::\d{2})?|[\s.,!?…\-_~'"()[\]【】「」・。、！？]+)$/i;
 
-const apiKey = process.env.GEMINI_API_KEY;
-const hasValidKey = Boolean(apiKey && apiKey !== "MY_GEMINI_API_KEY");
+function resolveGeminiApiKey(): string {
+  const raw =
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+    process.env.VITE_GEMINI_API_KEY ||
+    "";
+  const cleaned = raw.trim().replace(/^["']+|["']+$/g, "");
+  return cleaned && cleaned !== "MY_GEMINI_API_KEY" ? cleaned : "";
+}
+
+const apiKey = resolveGeminiApiKey();
+const hasValidKey = Boolean(apiKey);
 
 // Standard client for unary generateContent calls
 const ai = hasValidKey
@@ -144,9 +155,11 @@ async function startServer() {
 
   app.get("/api/health", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    const aiReady = Boolean(ai && liveAi);
     res.json({
       ok: true,
-      aiReady: Boolean(ai && liveAi),
+      aiReady,
+      missingKey: !aiReady,
       liveTransport: "ws-proxy"
     });
   });
@@ -278,7 +291,12 @@ async function startServer() {
       `If there is no intelligible human speech (only silence, breath, mic click, or background noise), output exactly: [SILENCE]`;
 
     const startedAt = Date.now();
-    const candidates = ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.5-transcribe"];
+    const candidates = [
+      "gemini-3.5-flash-lite",
+      "gemini-4-hydrogen",
+      "gemini-3.5-transcribe",
+      "gemini-2.5-flash"
+    ];
     const now = Date.now();
     const available = candidates.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
 
@@ -322,23 +340,28 @@ async function startServer() {
         lastErr = err;
         const msg = err instanceof Error ? err.message : String(err);
         const isQuota = /RESOURCE_EXHAUSTED|429/i.test(msg);
-        const isAuth = /API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg);
+        const isInvalidKey = /API_KEY_INVALID|401/i.test(msg);
+        const isModelUnavailable = /NOT_FOUND|404|PERMISSION_DENIED|403|not supported|not available/i.test(msg);
         if (isQuota) {
           modelCooldownUntil.set(modelName, Date.now() + parseRetryDelayMs(msg));
-          continue; // Try next available model immediately without retrying the rate-limited one
+          continue;
         }
-        if (isAuth) break;
+        if (isModelUnavailable) {
+          modelCooldownUntil.set(modelName, Date.now() + 10 * 60 * 1000);
+          continue;
+        }
+        if (isInvalidKey) break;
       }
     }
 
     const msg = lastErr instanceof Error ? lastErr.message : String(lastErr);
     console.error("[/api/transcribe] error:", msg);
     const isQuota = /RESOURCE_EXHAUSTED|429/i.test(msg);
-    const isAuth = /API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg);
-    res.status(isAuth ? 503 : isQuota ? 429 : 502).json({
+    const isInvalidKey = /API_KEY_INVALID|401/i.test(msg);
+    res.status(isInvalidKey ? 503 : isQuota ? 429 : 502).json({
       error: isQuota
         ? "Đã đạt giới hạn tốc độ AI miễn phí — tự chuyển sang nhận diện Google Chuẩn."
-        : isAuth
+        : isInvalidKey
           ? "Chưa sẵn sàng khóa API nhận diện giọng nói."
           : "Không thể nhận diện âm thanh lúc này.",
       detail: msg

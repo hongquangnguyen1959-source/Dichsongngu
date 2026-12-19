@@ -86,193 +86,113 @@ interface OfflinePhrase {
 }
 
 const OFFLINE_PHRASES: OfflinePhrase[] = [
-  {
-    vi: "xin chào bạn, khỏe không?",
-    en: "Hello, how are you?",
-    zhS: "你好，你好吗？",
-    zhT: "你好，你好嗎？",
-    py: "Nǐ hǎo, nǐ hǎo ma?",
-    ja: "こんにちは、お元気ですか？",
-    jaRm: "Kon'nichiwa, o-genki desu ka?",
-    ko: "안녕하세요, 잘 지내세요?",
-    koRm: "Annyeonghaseyo, jal jinaeseyo?"
-  },
-  {
-    vi: "ờ, ngày mai bạn có bận gì không?",
-    en: "Um, are you busy tomorrow?",
-    zhS: "呃，你明天有什么事吗？",
-    zhT: "呃，你明天有什麼事嗎？",
-    py: "È, nǐ míngtiān yǒu shénme shì ma?",
-    ja: "あの、明日は忙しいですか？",
-    jaRm: "Ano, ashita wa isogashii desu ka?",
-    ko: "저기, 내일 바쁘세요?",
-    koRm: "Jeogi, naeil bappeuseyo?"
-  },
-  {
-    vi: "bạn là ai?",
-    en: "Who are you?",
-    zhS: "你是哪个人？",
-    zhT: "你是哪個人？",
-    py: "Nǐ shì nǎge rén?",
-    ja: "あなたはどなたですか？",
-    jaRm: "Anata wa donata desu ka?",
-    ko: "누구세요?",
-    koRm: "Nuguseyo?"
-  },
-  {
-    vi: "xin chào, rất vui được gặp bạn",
-    en: "Hello, nice to meet you",
-    zhS: "你好，很高兴认识你",
-    zhT: "你好，很高興認識你",
-    py: "Nǐ hǎo, hěn gāoxìng rènshi nǐ",
-    ja: "こんにちは、初めまして",
-    jaRm: "Kon'nichiwa, hajimemashite",
-    ko: "안녕하세요, 만나서 반가워요",
-    koRm: "Annyeonghaseyo, mannaseo bangawoyo"
-  },
-  {
-    vi: "ngày mai chúng ta họp lúc 9 giờ sáng nhé",
-    en: "Let's meet tomorrow at 9 AM",
-    zhS: "明天上午9点我们开会吧",
-    zhT: "明天上午9點我們開會吧",
-    py: "Míngtiān shàngwǔ 9 diǎn wǒmen kāihuì ba",
-    ja: "明日の午前9時に会議しましょう",
-    jaRm: "Ashita no gozen 9-ji ni kaigi shimashou",
-    ko: "내일 오전 9시에 회의합시다",
-    koRm: "Naeil ojeon 9-sie hoeuihapsida"
-  },
-  {
-    vi: "xin chào",
-    en: "Hello",
-    zhS: "你好",
-    zhT: "你好",
-    py: "Nǐ hǎo",
-    ja: "こんにちは",
-    jaRm: "Kon'nichiwa",
-    ko: "안녕하세요",
-    koRm: "Annyeonghaseyo"
-  },
-  {
-    vi: "cảm ơn bạn rất nhiều",
-    en: "Thank you very much",
-    zhS: "非常感谢你",
-    zhT: "非常感謝你",
-    py: "Fēicháng gǎnxiè nǐ",
-    ja: "どうもありがとうございます",
-    jaRm: "Doumo arigatou gozaimasu",
-    ko: "정말 감사합니다",
-    koRm: "Jeongmal gamsahamnida"
-  },
-  {
-    vi: "cảm ơn",
-    en: "Thank you",
-    zhS: "谢谢",
-    zhT: "謝謝",
-    py: "Xièxie",
-    ja: "ありがとうございます",
-    jaRm: "Arigatou gozaimasu",
-    ko: "감사합니다",
-    koRm: "Gamsahamnida"
-  },
-  {
-    vi: "không có gì",
-    en: "You're welcome",
-    zhS: "不客气",
-    zhT: "不客氣",
-    py: "Bù kèqi",
-    ja: "どういたしまして",
-    jaRm: "Douitashimashite",
-    ko: "천만에요",
-    koRm: "Cheonmaneyo"
-  },
-  {
-    vi: "xin lỗi",
-    en: "Excuse me / Sorry",
-    zhS: "对不起",
-    zhT: "對不起",
-    py: "Duìbuqǐ",
-    ja: "すみません",
-    jaRm: "Sumimasen",
-    ko: "죄송합니다",
-    koRm: "Joesonghamnida"
-  },
-  {
-    vi: "tạm biệt",
-    en: "Goodbye",
-    zhS: "再见",
-    zhT: "再見",
-    py: "Zàijiàn",
-    ja: "さようなら",
-    jaRm: "Sayounara",
-    ko: "안녕히 가세요",
-    koRm: "Annyeonghi gaseyo"
-  },
-  {
-    vi: "cái này giá bao nhiêu?",
-    en: "How much is this?",
-    zhS: "这个多少钱？",
-    zhT: "這個多少錢？",
-    py: "Zhège duōshao qián?",
-    ja: "これはいくらですか？",
-    jaRm: "Kore wa ikura desu ka?",
-    ko: "이것은 얼마예요?",
-    koRm: "Igeoseun eolmayeyo?"
-  },
-  {
-    vi: "tôi không hiểu",
-    en: "I don't understand",
-    zhS: "我听不懂",
-    zhT: "我聽不懂",
-    py: "Wǒ tīng bù dǒng",
-    ja: "分かりません",
-    jaRm: "Wakarimasen",
-    ko: "잘 모르겠어요",
-    koRm: "Jal moreugesseoyo"
-  },
-  {
-    vi: "xin hãy nói chậm hơn",
-    en: "Please speak more slowly",
-    zhS: "请说慢一点",
-    zhT: "請說慢一點",
-    py: "Qǐng shuō màn yīdiǎn",
-    ja: "もう少しゆっくり話してください",
-    jaRm: "Mou sukoshi yukkuri hanashite kudasai",
-    ko: "조금 더 천천히 말해 주세요",
-    koRm: "Jogeum deo cheoncheonhi malhae juseyo"
-  },
-  {
-    vi: "sân bay ở đâu?",
-    en: "Where is the airport?",
-    zhS: "机场在哪里？",
-    zhT: "機場在哪裡？",
-    py: "Jīchǎng zài nǎlǐ?",
-    ja: "空港はどこですか？",
-    jaRm: "Kuukou wa doko desu ka?",
-    ko: "공항이 어디에 있나요?",
-    koRm: "Gonghangi eodie innayo?"
-  },
-  {
-    vi: "tôi đi ga tokyo, đi tàu nào thì tiện nhất?",
-    en: "I'm going to Tokyo Station, which train is best?",
-    zhS: "我去东京站，坐哪趟电车最方便？",
-    zhT: "我去東京站，坐哪趟電車最方便？",
-    py: "Wǒ qù Dōngjīng zhàn, zuò nǎ tàng diànchē zuì fāngbiàn?",
-    ja: "東京駅に行きたいのですが、どの電車が一番便利ですか？",
-    jaRm: "Toukyou-eki ni ikitai no desu ga, dono densha ga ichiban benri desu ka?",
-    ko: "도쿄역에 가려고 하는데 어떤 열차가 가장 편한가요?",
-    koRm: "Dokyoyeoge garyeogo haneunde eotteon yeolchaga gajang pyeonhangayo?"
-  },
-  {
-    vi: "lịch họp hôm nay bắt đầu lúc mấy giờ?",
-    en: "What time does today's meeting start?",
-    zhS: "今天的会议几点开始？",
-    zhT: "今天的會議幾點開始？",
-    py: "Jīntiān de huìyì jǐ diǎn kāishǐ?",
-    ja: "今日の会議は何時からですか？",
-    jaRm: "Kyou no kaigi wa nan-ji kara desu ka?",
-    ko: "오늘 회의는 몇 시에 시작하나요?",
-    koRm: "Oneul hoeuineun myeot sie sijakanayo?"
-  }
+  // Greetings & Polite Expressions
+  { vi: "xin chào bạn, khỏe không?", en: "Hello, how are you?", zhS: "你好，你好吗？", zhT: "你好，你好嗎？", py: "Nǐ hǎo, nǐ hǎo ma?", ja: "こんにちは、お元気ですか？", jaRm: "Kon'nichiwa, o-genki desu ka?", ko: "안녕하세요, 잘 지내세요?", koRm: "Annyeonghaseyo, jal jinaeseyo?" },
+  { vi: "ờ, ngày mai bạn có bận gì không?", en: "Um, are you busy tomorrow?", zhS: "呃，你明天有什么事吗？", zhT: "呃，你明天有什麼事嗎？", py: "È, nǐ míngtiān yǒu shénme shì ma?", ja: "あの、明日は忙しいですか？", jaRm: "Ano, ashita wa isogashii desu ka?", ko: "저기, 내일 바쁘세요?", koRm: "Jeogi, naeil bappeuseyo?" },
+  { vi: "bạn là ai?", en: "Who are you?", zhS: "你是哪个人？", zhT: "你是哪個人？", py: "Nǐ shì nǎge rén?", ja: "あなたはどなたですか？", jaRm: "Anata wa donata desu ka?", ko: "누구세요?", koRm: "Nuguseyo?" },
+  { vi: "xin chào, rất vui được gặp bạn", en: "Hello, nice to meet you", zhS: "你好，很高兴认识你", zhT: "你好，很高興認識你", py: "Nǐ hǎo, hěn gāoxìng rènshi nǐ", ja: "こんにちは、初めまして", jaRm: "Kon'nichiwa, hajimemashite", ko: "안녕하세요, 만나서 반가워요", koRm: "Annyeonghaseyo, mannaseo bangawoyo" },
+  { vi: "rất vui được gặp bạn", en: "Nice to meet you", zhS: "很高兴认识你", zhT: "很高興認識你", py: "Hěn gāoxìng rènshi nǐ", ja: "はじめまして、よろしくお願いします", jaRm: "Hajimemashite, yoroshiku onegaishimasu", ko: "만나서 반갑습니다", koRm: "Mannaseo bangapseumnida" },
+  { vi: "xin chào", en: "Hello", zhS: "你好", zhT: "你好", py: "Nǐ hǎo", ja: "こんにちは", jaRm: "Kon'nichiwa", ko: "안녕하세요", koRm: "Annyeonghaseyo" },
+  { vi: "chào buổi sáng", en: "Good morning", zhS: "早上好", zhT: "早上好", py: "Zǎoshang hǎo", ja: "おはようございます", jaRm: "Ohayou gozaimasu", ko: "좋은 아침이에요", koRm: "Joeun achimieyo" },
+  { vi: "chào buổi chiều", en: "Good afternoon", zhS: "下午好", zhT: "下午好", py: "Xiàwǔ hǎo", ja: "こんにちは", jaRm: "Kon'nichiwa", ko: "안녕하세요", koRm: "Annyeonghaseyo" },
+  { vi: "chào buổi tối", en: "Good evening", zhS: "晚上好", zhT: "晚上好", py: "Wǎnshang hǎo", ja: "こんばんは", jaRm: "Konbanwa", ko: "안녕하세요", koRm: "Annyeonghaseyo" },
+  { vi: "chúc ngủ ngon", en: "Good night", zhS: "晚安", zhT: "晚安", py: "Wǎn'ān", ja: "おやすみなさい", jaRm: "Oyasuminasai", ko: "안녕히 주무세요", koRm: "Annyeonghi jumuseyo" },
+  { vi: "bạn khỏe không?", en: "How are you?", zhS: "你好吗？", zhT: "你好嗎？", py: "Nǐ hǎo ma?", ja: "お元気ですか？", jaRm: "O-genki desu ka?", ko: "잘 지내세요?", koRm: "Jal jinaeseyo?" },
+  { vi: "tôi khỏe, cảm ơn bạn", en: "I'm fine, thank you", zhS: "我很好，谢谢你", zhT: "我很好，謝謝你", py: "Wǒ hěn hǎo, xièxie nǐ", ja: "元気です、ありがとうございます", jaRm: "Genki desu, arigatou gozaimasu", ko: "잘 지내요, 감사합니다", koRm: "Jal jinaeyo, gamsahamnida" },
+  { vi: "tên bạn là gì?", en: "What is your name?", zhS: "你叫什么名字？", zhT: "你叫什麼名字？", py: "Nǐ jiào shénme míngzi?", ja: "お名前は何ですか？", jaRm: "O-namae wa nan desu ka?", ko: "성함이 어떻게 되세요?", koRm: "Seonghami eotteoke doeseyo?" },
+  { vi: "bạn đến từ đâu?", en: "Where are you from?", zhS: "你从哪里来？", zhT: "你從哪裡來？", py: "Nǐ cóng nǎlǐ lái?", ja: "どちらから来ましたか？", jaRm: "Dochira kara kimashita ka?", ko: "어디에서 오셨어요?", koRm: "Eodieseo osyeosseoyo?" },
+  { vi: "tôi đến từ việt nam", en: "I am from Vietnam", zhS: "我来自越南", zhT: "我來自越南", py: "Wǒ láizì Yuènán", ja: "ベトナムから来ました", jaRm: "Betonamu kara kimashita", ko: "베트남에서 왔어요", koRm: "Beteunameseo wasseoyo" },
+  { vi: "cảm ơn bạn rất nhiều", en: "Thank you very much", zhS: "非常感谢你", zhT: "非常感謝你", py: "Fēicháng gǎnxiè nǐ", ja: "どうもありがとうございます", jaRm: "Doumo arigatou gozaimasu", ko: "정말 감사합니다", koRm: "Jeongmal gamsahamnida" },
+  { vi: "cảm ơn", en: "Thank you / Thanks", zhS: "谢谢", zhT: "謝謝", py: "Xièxie", ja: "ありがとうございます", jaRm: "Arigatou gozaimasu", ko: "감사합니다", koRm: "Gamsahamnida" },
+  { vi: "không có gì", en: "You're welcome", zhS: "不客气", zhT: "不客氣", py: "Bù kèqi", ja: "どういたしまして", jaRm: "Douitashimashite", ko: "천만에요", koRm: "Cheonmaneyo" },
+  { vi: "xin lỗi", en: "Excuse me / Sorry", zhS: "对不起", zhT: "對不起", py: "Duìbuqǐ", ja: "すみません", jaRm: "Sumimasen", ko: "죄송합니다", koRm: "Joesonghamnida" },
+  { vi: "không sao đâu", en: "No problem / It's okay", zhS: "没关系", zhT: "沒關係", py: "Méi guānxi", ja: "大丈夫ですよ", jaRm: "Daijoubu desu yo", ko: "괜찮아요", koRm: "Gwaenchanayo" },
+  { vi: "tạm biệt", en: "Goodbye", zhS: "再见", zhT: "再見", py: "Zàijiàn", ja: "さようなら", jaRm: "Sayounara", ko: "안녕히 가세요", koRm: "Annyeonghi gaseyo" },
+  { vi: "hẹn gặp lại", en: "See you again", zhS: "回头见", zhT: "回頭見", py: "Huítóu jiàn", ja: "またお会いしましょう", jaRm: "Mata o-ai shimashou", ko: "또 만나요", koRm: "Tto mannayo" },
+  { vi: "vâng", en: "Yes", zhS: "是的", zhT: "是的", py: "Shì de", ja: "はい", jaRm: "Hai", ko: "네", koRm: "Ne" },
+  { vi: "không", en: "No", zhS: "不是", zhT: "不是", py: "Bù shì", ja: "いいえ", jaRm: "Iie", ko: "아니요", koRm: "Aniyo" },
+  { vi: "được rồi", en: "Okay / All right", zhS: "好的", zhT: "好的", py: "Hǎo de", ja: "分かりました", jaRm: "Wakarimashita", ko: "알겠습니다", koRm: "Algesseumnida" },
+
+  // Communication & Understanding
+  { vi: "tôi hiểu rồi", en: "I understand", zhS: "我明白了", zhT: "我明白了", py: "Wǒ míngbái le", ja: "分かりました", jaRm: "Wakarimashita", ko: "이해했어요", koRm: "Ihaehaesseoyo" },
+  { vi: "tôi không hiểu", en: "I don't understand", zhS: "我听不懂", zhT: "我聽不懂", py: "Wǒ tīng bù dǒng", ja: "分かりません", jaRm: "Wakarimasen", ko: "잘 모르겠어요", koRm: "Jal moreugesseoyo" },
+  { vi: "xin hãy nói chậm hơn", en: "Please speak more slowly", zhS: "请说慢一点", zhT: "請說慢一點", py: "Qǐng shuō màn yīdiǎn", ja: "もう少しゆっくり話してください", jaRm: "Mou sukoshi yukkuri hanashite kudasai", ko: "조금 더 천천히 말해 주세요", koRm: "Jogeum deo cheoncheonhi malhae juseyo" },
+  { vi: "bạn có thể nói lại không?", en: "Can you say that again?", zhS: "你能再说一遍吗？", zhT: "你能再說一遍嗎？", py: "Nǐ néng zài shuō yībiàn ma?", ja: "もう一度言っていただけますか？", jaRm: "Mou ichido itte itadakemasu ka?", ko: "다시 한번 말씀해 주시겠어요?", koRm: "Dasi hanbeon malsseumhae jusigesseoyo?" },
+  { vi: "bạn có biết nói tiếng anh không?", en: "Do you speak English?", zhS: "你会说英语吗？", zhT: "你會說英語嗎？", py: "Nǐ huì shuō Yīngyǔ ma?", ja: "英語を話せますか？", jaRm: "Eigo o hanasemasu ka?", ko: "영어 할 줄 아세요?", koRm: "Yeongeo hal jul aseyo?" },
+  { vi: "bạn có thể viết ra không?", en: "Can you write it down?", zhS: "你能写下来吗？", zhT: "你能寫下來嗎？", py: "Nǐ néng xiě xiàlái ma?", ja: "書いていただけますか？", jaRm: "Kaite itadakemasu ka?", ko: "적어 주실 수 있나요?", koRm: "Jeogeo jusil su innayo?" },
+  { vi: "đợi một chút nhé", en: "Please wait a moment", zhS: "请等一下", zhT: "請等一下", py: "Qǐng děng yīxià", ja: "少々お待ちください", jaRm: "Shoushou omachi kudasai", ko: "잠깐만 기다려 주세요", koRm: "Jamkkanman gidaryeo juseyo" },
+  { vi: "bạn có thể giúp tôi không?", en: "Can you help me?", zhS: "你能帮我吗？", zhT: "你能幫我嗎？", py: "Nǐ néng bāng wǒ ma?", ja: "手伝っていただけますか？", jaRm: "Tetsudatte itadakemasu ka?", ko: "좀 도와주시겠어요?", koRm: "Jom dowajusigesseoyo?" },
+  { vi: "cho tôi hỏi", en: "Excuse me, may I ask", zhS: "请问一下", zhT: "請問一下", py: "Qǐngwèn yīxià", ja: "すみません、お聞きしたいのですが", jaRm: "Sumimasen, o-kiki shitai no desu ga", ko: "실례지만 여쭤볼게요", koRm: "Sillyejiman yeojjwobolgeyo" },
+
+  // Travel, Directions & Transport
+  { vi: "sân bay ở đâu?", en: "Where is the airport?", zhS: "机场在哪里？", zhT: "機場在哪裡？", py: "Jīchǎng zài nǎlǐ?", ja: "空港はどこですか？", jaRm: "Kuukou wa doko desu ka?", ko: "공항이 어디에 있나요?", koRm: "Gonghangi eodie innayo?" },
+  { vi: "ga tàu ở đâu?", en: "Where is the train station?", zhS: "火车站在哪里？", zhT: "火車站在哪裡？", py: "Huǒchēzhàn zài nǎlǐ?", ja: "駅はどこですか？", jaRm: "Eki wa doko desu ka?", ko: "기차역이 어디에 있나요?", koRm: "Gichayeogi eodie innayo?" },
+  { vi: "nhà vệ sinh ở đâu?", en: "Where is the restroom?", zhS: "洗手间在哪里？", zhT: "洗手間在哪裡？", py: "Xǐshǒujiān zài nǎlǐ?", ja: "トイレはどこですか？", jaRm: "Toire wa doko desu ka?", ko: "화장실이 어디예요?", koRm: "Hwajangsiri eodiyeyo?" },
+  { vi: "khách sạn ở đâu?", en: "Where is the hotel?", zhS: "酒店在哪里？", zhT: "酒店在哪裡？", py: "Jiǔdiàn zài nǎlǐ?", ja: "ホテルはどこですか？", jaRm: "Hoteru wa doko desu ka?", ko: "호텔이 어디에 있나요?", koRm: "Hoteri eodie innayo?" },
+  { vi: "tôi đi ga tokyo, đi tàu nào thì tiện nhất?", en: "I'm going to Tokyo Station, which train is best?", zhS: "我去东京站，坐哪趟电车最方便？", zhT: "我去東京站，坐哪趟電車最方便？", py: "Wǒ qù Dōngjīng zhàn, zuò nǎ tàng diànchē zuì fāngbiàn?", ja: "東京駅に行きたいのですが、どの電車が一番便利ですか？", jaRm: "Toukyou-eki ni ikitai no desu ga, dono densha ga ichiban benri desu ka?", ko: "도쿄역에 가려고 하는데 어떤 열차가 가장 편한가요?", koRm: "Dokyoyeoge garyeogo haneunde eotteon yeolchaga gajang pyeonhangayo?" },
+  { vi: "đường tới bắc kinh có gì vui?", en: "What is fun on the way to Beijing?", zhS: "去北京路上有什么好玩的？", zhT: "去北京路上有什麼好玩的？", py: "Qù Běijīng lùshang yǒu shénme hǎowán de?", ja: "北京への道中に何か楽しいところはありますか？", jaRm: "Pekin e no douchuu ni nanika tanoshii tokoro wa arimasu ka?", ko: "베이징 가는 길에 재미있는 게 있나요?", koRm: "Beijing ganeun gire jaemiinneun ge innayo?" },
+  { vi: "chỗ này cách đây bao xa?", en: "How far is it from here?", zhS: "这里离那儿有多远？", zhT: "這裡離那兒有多遠？", py: "Zhèlǐ lí nàr yǒu duō yuǎn?", ja: "ここからどのくらい遠いですか？", jaRm: "Koko kara dono kurai tooi desu ka?", ko: "여기서 얼마나 먼가요?", koRm: "Yeogiseo eolmana meongayo?" },
+  { vi: "rẽ trái", en: "Turn left", zhS: "向左转", zhT: "向左轉", py: "Xiàng zuǒ zhuǎn", ja: "左に曲がってください", jaRm: "Hidari ni magatte kudasai", ko: "왼쪽으로 도세요", koRm: "Oenjjogeuro doseyo" },
+  { vi: "rẽ phải", en: "Turn right", zhS: "向右转", zhT: "向右轉", py: "Xiàng yòu zhuǎn", ja: "右に曲がってください", jaRm: "Migi ni magatte kudasai", ko: "오른쪽으로 도세요", koRm: "Oreunjjogeuro doseyo" },
+  { vi: "đi thẳng", en: "Go straight", zhS: "一直往前走", zhT: "一直往前走", py: "Yīzhí wǎng qián zǒu", ja: "まっすぐ行ってください", jaRm: "Massugu itte kudasai", ko: "직진하세요", koRm: "Jikjinhaseyo" },
+  { vi: "cho tôi dừng ở đây", en: "Please stop here", zhS: "请在这里停", zhT: "請在這裡停", py: "Qǐng zài zhèlǐ tíng", ja: "ここで止めてください", jaRm: "Koko de tomete kudasai", ko: "여기서 세워 주세요", koRm: "Yeogiseo sewo juseyo" },
+  { vi: "cho tôi đi đến địa chỉ này", en: "Please take me to this address", zhS: "请带我去这个地址", zhT: "請帶我去這個地址", py: "Qǐng dài wǒ qù zhège dìzhǐ", ja: "この住所までお願いします", jaRm: "Kono juusho made onegaishimasu", ko: "이 주소로 가 주세요", koRm: "I jusoro ga juseyo" },
+  { vi: "tôi bị lạc đường", en: "I am lost", zhS: "我迷路了", zhT: "我迷路了", py: "Wǒ mílù le", ja: "道に迷いました", jaRm: "Michi ni mayoimashita", ko: "길을 잃었어요", koRm: "Gireul ireosseoyo" },
+  { vi: "có wifi miễn phí không?", en: "Is there free Wi-Fi?", zhS: "有免费Wi-Fi吗？", zhT: "有免費Wi-Fi嗎？", py: "Yǒu miǎnfèi Wi-Fi ma?", ja: "無料Wi-Fiはありますか？", jaRm: "Muryou Wi-Fi wa arimasu ka?", ko: "무료 와이파이 있나요?", koRm: "Muryo waipai innayo?" },
+  { vi: "mật khẩu wifi là gì?", en: "What is the Wi-Fi password?", zhS: "Wi-Fi密码是多少？", zhT: "Wi-Fi密碼是多少？", py: "Wi-Fi mìmǎ shì duōshao?", ja: "Wi-Fiのパスワードは何ですか？", jaRm: "Wi-Fi no pasuwaado wa nan desu ka?", ko: "와이파이 비밀번호가 뭐예요?", koRm: "Waipai bimilbeonhoga mwoyeyo?" },
+
+  // Shopping & Money
+  { vi: "cái này giá bao nhiêu?", en: "How much is this?", zhS: "这个多少钱？", zhT: "這個多少錢？", py: "Zhège duōshao qián?", ja: "これはいくらですか？", jaRm: "Kore wa ikura desu ka?", ko: "이것은 얼마예요?", koRm: "Igeoseun eolmayeyo?" },
+  { vi: "bao nhiêu tiền?", en: "How much?", zhS: "多少钱？", zhT: "多少錢？", py: "Duōshao qián?", ja: "いくらですか？", jaRm: "Ikura desu ka?", ko: "얼마예요?", koRm: "Eolmayeyo?" },
+  { vi: "đắt quá", en: "Too expensive", zhS: "太贵了", zhT: "太貴了", py: "Tài guì le", ja: "高すぎます", jaRm: "Takasugimasu", ko: "너무 비싸요", koRm: "Neomu bissayo" },
+  { vi: "có thể giảm giá một chút không?", en: "Can you give a discount?", zhS: "可以便宜一点吗？", zhT: "可以便宜一點嗎？", py: "Kěyǐ piányi yīdiǎn ma?", ja: "少し安くしていただけますか？", jaRm: "Sukoshi yasuku shite itadakemasu ka?", ko: "조금 깎아 주실 수 있나요?", koRm: "Jogeum kkakka jusil su innayo?" },
+  { vi: "tôi muốn mua cái này", en: "I want to buy this", zhS: "我想买这个", zhT: "我想買這個", py: "Wǒ xiǎng mǎi zhège", ja: "これを買いたいです", jaRm: "Kore o kaitai desu", ko: "이것 사고 싶어요", koRm: "Igeot sago sipeoyo" },
+  { vi: "có chấp nhận thẻ tín dụng không?", en: "Do you accept credit cards?", zhS: "可以刷信用卡吗？", zhT: "可以刷信用卡嗎？", py: "Kěyǐ shuā xìnyòngkǎ ma?", ja: "クレジットカードは使えますか？", jaRm: "Kurejitto kaado wa tsukaemasu ka?", ko: "신용카드 되나요?", koRm: "Sinyongkadeu doenayo?" },
+  { vi: "tôi trả bằng tiền mặt", en: "I will pay by cash", zhS: "我用现金付款", zhT: "我用現金付款", py: "Wǒ yòng xiànjīn fùkuǎn", ja: "現金で支払います", jaRm: "Genkin de shiharaimasu", ko: "현금으로 계산할게요", koRm: "Hyeongeumeuro gyesanhalgeyo" },
+  { vi: "cho tôi xin hóa đơn", en: "May I have the receipt?", zhS: "请给我发票", zhT: "請給我發票", py: "Qǐng gěi wǒ fāpiào", ja: "レシートをください", jaRm: "Reshiito o kudasai", ko: "영수증 주세요", koRm: "Yeongsujeung juseyo" },
+  { vi: "tôi chỉ xem thôi", en: "I am just looking", zhS: "我只是看看", zhT: "我只是看看", py: "Wǒ zhǐshì kànkan", ja: "見ているだけです", jaRm: "Mite iru dake desu", ko: "그냥 구경하는 거예요", koRm: "Geunyang gugyeonghaneun geoyeyo" },
+  { vi: "có cỡ lớn hơn không?", en: "Do you have a larger size?", zhS: "有大一点的尺码吗？", zhT: "有大一點的尺碼嗎？", py: "Yǒu dà yīdiǎn de chǐmǎ ma?", ja: "もう少し大きいサイズはありますか？", jaRm: "Mou sukoshi ookii saizu wa arimasu ka?", ko: "더 큰 사이즈 있나요?", koRm: "Deo keun saijeu innayo?" },
+
+  // Food & Restaurant
+  { vi: "cho tôi xem thực đơn", en: "May I see the menu?", zhS: "请给我菜单", zhT: "請給我菜單", py: "Qǐng gěi wǒ càidān", ja: "メニューをください", jaRm: "Menyuu o kudasai", ko: "메뉴판 좀 주세요", koRm: "Menyupan jom juseyo" },
+  { vi: "cho tôi gọi món", en: "I'd like to order", zhS: "我想点菜", zhT: "我想點菜", py: "Wǒ xiǎng diǎn cài", ja: "注文をお願いします", jaRm: "Chuumon o onegaishimasu", ko: "주문할게요", koRm: "Jumunhalgeyo" },
+  { vi: "tính tiền giúp tôi", en: "Check please / Bill please", zhS: "请买单", zhT: "請買單", py: "Qǐng mǎidān", ja: "お会計お願いします", jaRm: "O-kaikei onegaishimasu", ko: "계산해 주세요", koRm: "Gyesanhae juseyo" },
+  { vi: "cho tôi một ly nước", en: "A glass of water, please", zhS: "请给我一杯水", zhT: "請給我一杯水", py: "Qǐng gěi wǒ yī bēi shuǐ", ja: "お水をください", jaRm: "O-mizu o kudasai", ko: "물 한 잔 주세요", koRm: "Mul han jan juseyo" },
+  { vi: "món này ngon quá", en: "This is very delicious", zhS: "这个很好吃", zhT: "這個很好吃", py: "Zhège hěn hào chī", ja: "これはとても美味しいです", jaRm: "Kore wa totemo oishii desu", ko: "이거 정말 맛있어요", koRm: "Igeo jeongmal masisseoyo" },
+  { vi: "tôi không ăn cay", en: "I don't eat spicy food", zhS: "我不吃辣", zhT: "我不吃辣", py: "Wǒ bù chī là", ja: "辛いものは食べられません", jaRm: "Karai mono wa taberaremasen", ko: "매운 거 못 먹어요", koRm: "Maeun geo mot meogeoyo" },
+  { vi: "đừng bỏ hành nhé", en: "No green onions, please", zhS: "请不要放葱", zhT: "請不要放蔥", py: "Qǐng bùyào fàng cōng", ja: "ネギ抜きでお願いします", jaRm: "Negi nuki de onegaishimasu", ko: "파 빼 주세요", koRm: "Pa ppae juseyo" },
+  { vi: "cho tôi mang về", en: "To go / Takeaway, please", zhS: "请帮我打包", zhT: "請幫我打包", py: "Qǐng bāng wǒ dǎbāo", ja: "持ち帰りでお願いします", jaRm: "Mochikaeri de onegaishimasu", ko: "포장해 주세요", koRm: "Pojanghae juseyo" },
+  { vi: "tôi bị dị ứng hải sản", en: "I am allergic to seafood", zhS: "我对海鲜过敏", zhT: "我對海鮮過敏", py: "Wǒ duì hǎixiān guòmǐn", ja: "シーフードアレルギーがあります", jaRm: "Shiifuudo arerugii ga arimasu", ko: "해산물 알레르기가 있어요", koRm: "Haesanmul allereugiga isseoyo" },
+  { vi: "bạn ăn cơm chưa?", en: "Have you eaten yet?", zhS: "你吃饭了吗？", zhT: "你吃飯了嗎？", py: "Nǐ chīfàn le ma?", ja: "もうご飯食べましたか？", jaRm: "Mou gohan tabemashita ka?", ko: "식사하셨어요?", koRm: "Siksahasyeosseoyo?" },
+
+  // Time, Schedule & Business
+  { vi: "bây giờ là mấy giờ?", en: "What time is it now?", zhS: "现在几点了？", zhT: "現在幾點了？", py: "Xiànzài jǐ diǎn le?", ja: "今何時ですか？", jaRm: "Ima nan-ji desu ka?", ko: "지금 몇 시예요?", koRm: "Jigeum myeot siyeyo?" },
+  { vi: "hôm nay thời tiết thế nào?", en: "How is the weather today?", zhS: "今天天气怎么样？", zhT: "今天天氣怎麼樣？", py: "Jīntiān tiānqì zěnmeyàng?", ja: "今日の天気はどうですか？", jaRm: "Kyou no tenki wa dou desu ka?", ko: "오늘 날씨 어때요?", koRm: "Oneul nalssi eottaeyo?" },
+  { vi: "ngày mai chúng ta họp lúc 9 giờ sáng nhé", en: "Let's meet tomorrow at 9 AM", zhS: "明天上午9点我们开会吧", zhT: "明天上午9點我們開會吧", py: "Míngtiān shàngwǔ 9 diǎn wǒmen kāihuì ba", ja: "明日の午前9時に会議しましょう", jaRm: "Ashita no gozen 9-ji ni kaigi shimashou", ko: "내일 오전 9시에 회의합시다", koRm: "Naeil ojeon 9-sie hoeuihapsida" },
+  { vi: "lịch họp hôm nay bắt đầu lúc mấy giờ?", en: "What time does today's meeting start?", zhS: "今天的会议几点开始？", zhT: "今天的會議幾點開始？", py: "Jīntiān de huìyì jǐ diǎn kāishǐ?", ja: "今日の会議は何時からですか？", jaRm: "Kyou no kaigi wa nan-ji kara desu ka?", ko: "오늘 회의는 몇 시에 시작하나요?", koRm: "Oneul hoeuineun myeot sie sijakanayo?" },
+  { vi: "xin chào, ngày mai chúng ta họp lúc 9 giờ sáng nhé!", en: "Hello, let's meet tomorrow at 9 AM!", zhS: "你好，明天上午9点我们开会吧！", zhT: "你好，明天上午9點我們開會吧！", py: "Nǐ hǎo, míngtiān shàngwǔ 9 diǎn wǒmen kāihuì ba!", ja: "こんにちは、明日の午前9時に会議しましょう！", jaRm: "Kon'nichiwa, ashita no gozen 9-ji ni kaigi shimashou!", ko: "안녕하세요, 내일 오전 9시에 회의합시다!", koRm: "Annyeonghaseyo, naeil ojeon 9-sie hoeuihapsida!" },
+  { vi: "chắc chắn rồi, tôi sẽ gửi ngay chiều nay", en: "Sure, I will send it this afternoon", zhS: "好的，我今天下午就发给你", zhT: "好的，我今天下午就發給你", py: "Hǎo de, wǒ jīntiān xiàwǔ jiù fā gěi nǐ", ja: "かしこまりました、今日の午後すぐお送りします", jaRm: "Kashikomarimashita, kyou no gogo sugu o-okuri shimasu", ko: "네, 오늘 오후에 바로 보내드릴게요", koRm: "Ne, oneul ohue baro bonaedeurilgeyo" },
+  { vi: "hôm nay bạn có bận không?", en: "Are you busy today?", zhS: "你今天忙吗？", zhT: "你今天忙嗎？", py: "Nǐ jīntiān máng ma?", ja: "今日は忙しいですか？", jaRm: "Kyou wa isogashii desu ka?", ko: "오늘 바쁘세요?", koRm: "Oneul bappeuseyo?" },
+  { vi: "tôi đang bận một chút", en: "I am a little busy", zhS: "我现在有点忙", zhT: "我現在有點忙", py: "Wǒ xiànzài yǒudiǎn máng", ja: "今少し忙しいです", jaRm: "Ima sukoshi isogashii desu", ko: "지금 좀 바빠요", koRm: "Jigeum jom bappayo" },
+  { vi: "hẹn bạn ngày mai", en: "See you tomorrow", zhS: "明天见", zhT: "明天見", py: "Míngtiān jiàn", ja: "また明日", jaRm: "Mata ashita", ko: "내일 봐요", koRm: "Naeil bwayo" },
+  { vi: "chúc bạn một ngày tốt lành", en: "Have a nice day", zhS: "祝你今天愉快", zhT: "祝你今天愉快", py: "Zhù nǐ jīntiān yúkuài", ja: "良い一日を", jaRm: "Yoi ichinichi o", ko: "좋은 하루 보내세요", koRm: "Joeun haru bonaeseyo" },
+  { vi: "số điện thoại của bạn là gì?", en: "What is your phone number?", zhS: "你的电话号码是多少？", zhT: "你的電話號碼是多少？", py: "Nǐ de diànhuà hàomǎ shì duōshao?", ja: "電話番号は何番ですか？", jaRm: "Denwa bangou wa nan-ban desu ka?", ko: "전화번호가 어떻게 되세요?", koRm: "Jeonhwabeonhoga eotteoke doeseyo?" },
+  { vi: "tôi sẽ gọi lại cho bạn sau", en: "I will call you back later", zhS: "我晚点再打给你", zhT: "我晚點再打給你", py: "Wǒ wǎndiǎn zài dǎ gěi nǐ", ja: "後で折り返しお電話します", jaRm: "Atode orikaeshi o-denwa shimasu", ko: "나중에 다시 전화할게요", koRm: "Najunge dasi jeonhwahalgeyo" },
+
+  // Hotel & Stay
+  { vi: "tôi muốn nhận phòng", en: "I would like to check in", zhS: "我想办理入住", zhT: "我想辦理入住", py: "Wǒ xiǎng bànlǐ rùzhù", ja: "チェックインをお願いします", jaRm: "Chekkuin o onegaishimasu", ko: "체크인하고 싶어요", koRm: "Chekeuinhago sipeoyo" },
+  { vi: "tôi muốn trả phòng", en: "I would like to check out", zhS: "我想办理退房", zhT: "我想辦理退房", py: "Wǒ xiǎng bànlǐ tuìfáng", ja: "チェックアウトをお願いします", jaRm: "Chekkuauto o onegaishimasu", ko: "체크아웃하고 싶어요", koRm: "Chekeuauthago sipeoyo" },
+  { vi: "phòng có bao gồm bữa sáng không?", en: "Is breakfast included?", zhS: "包含早餐吗？", zhT: "包含早餐嗎？", py: "Bāohán zǎocān ma?", ja: "朝食は付いていますか？", jaRm: "Choushoku wa tsuite imasu ka?", ko: "조식 포함되어 있나요?", koRm: "Josik pohamdoeeo innayo?" },
+  { vi: "bạn có thể giữ hành lý giúp tôi không?", en: "Can you keep my luggage?", zhS: "能帮我寄存行李吗？", zhT: "能幫我寄存行李嗎？", py: "Néng bāng wǒ jìcún xíngli ma?", ja: "荷物を預かっていただけますか？", jaRm: "Nimotsu o azukatte itadakemasu ka?", ko: "짐 좀 맡겨 주실 수 있나요?", koRm: "Jim jom matgyeo jusil su innayo?" },
+
+  // Emergency & Health
+  { vi: "cứu tôi với", en: "Help me!", zhS: "救命！", zhT: "救命！", py: "Jiùmìng!", ja: "助けてください！", jaRm: "Tasukete kudasai!", ko: "도와주세요!", koRm: "Dowajuseyo!" },
+  { vi: "gọi cảnh sát giúp tôi", en: "Please call the police", zhS: "请帮我报警", zhT: "請幫我報警", py: "Qǐng bāng wǒ bàojǐng", ja: "警察を呼んでください", jaRm: "Keisatsu o yonde kudasai", ko: "경찰을 불러 주세요", koRm: "Gyeongchareul bulleo juseyo" },
+  { vi: "bệnh viện ở đâu?", en: "Where is the hospital?", zhS: "医院在哪里？", zhT: "醫院在哪裡？", py: "Yīyuàn zài nǎlǐ?", ja: "病院はどこですか？", jaRm: "Byouin wa doko desu ka?", ko: "병원이 어디에 있나요?", koRm: "Byeongwoni eodie innayo?" },
+  { vi: "tôi thấy không khỏe", en: "I don't feel well", zhS: "我觉得不舒服", zhT: "我覺得不舒服", py: "Wǒ juéde bù shūfu", ja: "気分が悪いです", jaRm: "Kibun ga warui desu", ko: "몸이 안 좋아요", koRm: "Momi an joayo" },
+  { vi: "hiệu thuốc ở đâu?", en: "Where is the pharmacy?", zhS: "药店在哪里？", zhT: "藥店在哪裡？", py: "Yàodiàn zài nǎlǐ?", ja: "薬局はどこですか？", jaRm: "Yakkyoku wa doko desu ka?", ko: "약국이 어디에 있나요?", koRm: "Yakgugi eodie innayo?" },
+  { vi: "tôi bị mất ví", en: "I lost my wallet", zhS: "我的钱包丢了", zhT: "我的錢包丟了", py: "Wǒ de qiánbāo diū le", ja: "財布をなくしました", jaRm: "Saifu o nakushimashita", ko: "지갑을 잃어버렸어요", koRm: "Jigabeul ireobeoryeosseoyo" },
+  { vi: "bạn có ổn không?", en: "Are you okay?", zhS: "你还好吗？", zhT: "你還好嗎？", py: "Nǐ hái hǎo ma?", ja: "大丈夫ですか？", jaRm: "Daijoubu desu ka?", ko: "괜찮으세요?", koRm: "Gwaenchaneuseyo?" }
 ];
 
 const KO_INITIALS = [
@@ -334,88 +254,170 @@ export interface TranslationResult {
   sRoman: string;
   pinyin: string;
   detectedLang: string;
+  offline?: boolean;
 }
 
 function fallbackPinyin(str: string): string {
   return toChinesePinyin(str);
 }
 
-function offlineLookup(text: string, src: LangCode, tgt: LangCode): TranslationResult {
-  const norm = text.trim().toLowerCase().replace(/[.!?。！？]+$/g, "").trim();
-  const pick = (e: OfflinePhrase, c: LangCode): string => {
-    if (c === "vi") return e.vi.charAt(0).toUpperCase() + e.vi.slice(1);
-    if (c === "en") return e.en;
-    if (c === "ja") return e.ja;
-    if (c === "ko") return e.ko;
-    if (c === "zh-Hant") return e.zhT;
-    return e.zhS;
-  };
-  const pickRm = (e: OfflinePhrase, c: LangCode): string => {
-    if (c === "ja") return e.jaRm || "";
-    if (c === "ko") return e.koRm || "";
-    if (c.startsWith("zh")) return e.py || "";
-    return "";
-  };
+function normalizePhraseKey(str: string): string {
+  return str
+    .trim()
+    .toLowerCase()
+    .replace(/[“”"'`‘’]/g, "")
+    .replace(/[,.!?;:，。！？；：…]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
-  for (const e of OFFLINE_PHRASES) {
-    const pool = [e.vi, e.en, e.zhS, e.zhT, e.ja, e.ko]
-      .filter(Boolean)
-      .map((s) => s.toLowerCase().replace(/[.!?。！？]+$/g, "").trim());
+function pickOfflineText(e: OfflinePhrase, c: LangCode): string {
+  if (c === "vi") return e.vi.charAt(0).toUpperCase() + e.vi.slice(1);
+  if (c === "en") return e.en;
+  if (c === "ja") return e.ja;
+  if (c === "ko") return e.ko;
+  if (c === "zh-Hant") return e.zhT;
+  return e.zhS;
+}
+
+function pickOfflineRoman(e: OfflinePhrase, c: LangCode): string {
+  if (c === "ja") return e.jaRm || "";
+  if (c === "ko") return e.koRm || "";
+  if (c.startsWith("zh")) return e.py || "";
+  return "";
+}
+
+// Pre-sort longest-first so multi-word phrases always match before single words
+const OFFLINE_PHRASES_BY_LEN = [...OFFLINE_PHRASES].sort((a, b) => b.vi.length - a.vi.length);
+
+const EXTRA_OFFLINE_ALIASES: Array<{ match: string[]; vi: string }> = [
+  { match: ["ありがとう", "どうも", "thank you", "thanks"], vi: "cảm ơn" },
+  { match: ["ごめんなさい", "ごめん", "미안해요", "죄송해요"], vi: "xin lỗi" },
+  { match: ["おやすみ", "잘 자요"], vi: "chúc ngủ ngon" },
+  { match: ["おはよう", "좋은 아침"], vi: "chào buổi sáng" },
+  { match: ["さよなら", "バイバイ", "잘 가요", "바이바이", "bye", "bye bye"], vi: "tạm biệt" },
+  { match: ["괜찮아", "괜찮습니다", "it's ok", "its ok", "no worries"], vi: "không sao đâu" },
+  { match: ["わかりました", "了解", "ok", "got it", "understood"], vi: "được rồi" },
+  { match: ["わかりません", "知らない", "몰라요", "잘 몰라요"], vi: "tôi không hiểu" },
+  { match: ["高すぎる", "비싸요", "expensive"], vi: "đắt quá" },
+  { match: ["おいしい", "美味しい", "맛있어요", "delicious", "yummy"], vi: "món này ngon quá" },
+  { match: ["トイレどこ", "화장실 어디"], vi: "nhà vệ sinh ở đâu?" },
+  { match: ["助けて", "도와줘"], vi: "cứu tôi với" },
+  { match: ["고마워요", "고마워", "고맙습니다"], vi: "cảm ơn" }
+];
+
+const OFFLINE_BY_VI = new Map<string, OfflinePhrase>();
+for (const e of OFFLINE_PHRASES) {
+  OFFLINE_BY_VI.set(normalizePhraseKey(e.vi), e);
+}
+
+function expandVariants(raw: string): string[] {
+  if (!raw) return [];
+  const parts = raw.includes("/") ? raw.split("/") : [raw];
+  return parts.map(normalizePhraseKey).filter(Boolean);
+}
+
+function buildResultFromEntry(e: OfflinePhrase, src: LangCode, tgt: LangCode): TranslationResult {
+  const outText = pickOfflineText(e, tgt).replace(/\s*\/\s*.+$/, "");
+  const sRm = pickOfflineRoman(e, src);
+  const tRm = pickOfflineRoman(e, tgt);
+  return {
+    text: outText,
+    tRoman: tRm,
+    sRoman: sRm,
+    pinyin: tRm || sRm,
+    detectedLang: src,
+    offline: true
+  };
+}
+
+function offlineLookup(text: string, src: LangCode, tgt: LangCode): TranslationResult | null {
+  const norm = normalizePhraseKey(text);
+  if (!norm) return null;
+
+  for (const e of OFFLINE_PHRASES_BY_LEN) {
+    const pool = [
+      ...expandVariants(e.vi),
+      ...expandVariants(e.en),
+      ...expandVariants(e.zhS),
+      ...expandVariants(e.zhT),
+      ...expandVariants(e.ja),
+      ...expandVariants(e.ko)
+    ];
     if (pool.includes(norm)) {
-      const outText = pick(e, tgt);
-      const sRm = pickRm(e, src);
-      const tRm = pickRm(e, tgt);
-      return {
-        text: outText,
-        tRoman: tRm,
-        sRoman: sRm,
-        pinyin: tRm || sRm,
-        detectedLang: src
-      };
+      return buildResultFromEntry(e, src, tgt);
     }
   }
 
-  let out = text;
-  for (const e of OFFLINE_PHRASES) {
-    const key = pick(e, src);
-    if (!key || key.length < 2) continue;
-    const rx = new RegExp(key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
-    if (rx.test(out)) out = out.replace(rx, pick(e, tgt));
+  for (const alias of EXTRA_OFFLINE_ALIASES) {
+    if (alias.match.map(normalizePhraseKey).includes(norm)) {
+      const e = OFFLINE_BY_VI.get(normalizePhraseKey(alias.vi));
+      if (e) return buildResultFromEntry(e, src, tgt);
+    }
   }
-  const fallbackRm = tgt.startsWith("zh") ? fallbackPinyin(out) : "";
-  const fallbackSrcRm = src.startsWith("zh") ? fallbackPinyin(text) : "";
+
+  // Soft partial match only for exact source phrases (word-boundary safe for Latin!)
+  let out = text;
+  let matchedAny = false;
+  const isLatinSrc = src === "vi" || src === "en";
+  for (const e of OFFLINE_PHRASES_BY_LEN) {
+    const variants = expandVariants(pickOfflineText(e, src));
+    const replacement = pickOfflineText(e, tgt).replace(/\s*\/\s*.+$/, "");
+    for (const key of variants) {
+      if (!key || key.length < (isLatinSrc ? 4 : 2)) continue;
+      const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const rx = isLatinSrc
+        ? new RegExp(`(?<![A-Za-zÀ-ỹ])${escaped}(?![A-Za-zÀ-ỹ])`, "gi")
+        : new RegExp(escaped, "gi");
+      if (rx.test(out)) {
+        out = out.replace(rx, replacement);
+        matchedAny = true;
+      }
+    }
+  }
+
+  if (!matchedAny) return null;
+  const fallbackRm = LANGS[tgt]?.hasRoman ? generateLocalRomanization(out, tgt) : "";
+  const fallbackSrcRm = LANGS[src]?.hasRoman ? generateLocalRomanization(text, src) : "";
   return {
     text: out,
     tRoman: fallbackRm,
     sRoman: fallbackSrcRm,
     pinyin: fallbackRm || fallbackSrcRm,
-    detectedLang: src
+    detectedLang: src,
+    offline: true
   };
 }
 
 // ========================================================================
-// HIGH-SPEED PARALLEL TRANSLATION ENGINE + LRU CACHE
+// HIGH-SPEED PARALLEL TRANSLATION ENGINE + PERSISTENT OFFLINE LRU CACHE
 // ========================================================================
-const CACHE_STORAGE_KEY = "hc_tx_cache_v4";
-const CACHE_MAX = 1000;
+const CACHE_STORAGE_KEY = "hc_tx_cache_v5";
+const CACHE_MAX = 1500;
 const cache = new Map<string, TranslationResult>();
 
 try {
-  const saved = sessionStorage.getItem(CACHE_STORAGE_KEY);
+  const saved = localStorage.getItem(CACHE_STORAGE_KEY) || sessionStorage.getItem("hc_tx_cache_v4");
   if (saved) {
     const entries = JSON.parse(saved);
     if (Array.isArray(entries)) {
-      for (const [k, v] of entries) cache.set(k, v);
+      for (const [k, v] of entries) {
+        if (typeof k === "string" && v && typeof v === "object" && typeof v.text === "string") {
+          cache.set(k.toLowerCase(), v as TranslationResult);
+        }
+      }
     }
   }
-} catch (_) {
-  // Ignore sessionStorage errors
+} catch {
+  // Ignore storage errors
 }
 
 let cacheSaveTimer: ReturnType<typeof setTimeout> | null = null;
 function setCache(key: string, val: TranslationResult): void {
-  if (cache.has(key)) cache.delete(key);
-  cache.set(key, val);
+  if (val.offline) return; // Never pollute persistent online cache with partial offline matches
+  const normKey = key.toLowerCase();
+  if (cache.has(normKey)) cache.delete(normKey);
+  cache.set(normKey, val);
   while (cache.size > CACHE_MAX) {
     const firstKey = cache.keys().next().value;
     if (firstKey !== undefined) cache.delete(firstKey);
@@ -423,11 +425,56 @@ function setCache(key: string, val: TranslationResult): void {
   if (cacheSaveTimer) clearTimeout(cacheSaveTimer);
   cacheSaveTimer = setTimeout(() => {
     try {
-      sessionStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(Array.from(cache.entries()).slice(-200)));
-    } catch (_) {
-      // Ignore storage quota errors
+      localStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(Array.from(cache.entries()).slice(-600)));
+    } catch {
+      try {
+        sessionStorage.setItem(CACHE_STORAGE_KEY, JSON.stringify(Array.from(cache.entries()).slice(-200)));
+      } catch {
+        // Ignore storage quota errors
+      }
     }
-  }, 300);
+  }, 250);
+}
+
+function makeCacheKey(sl: string, tl: string, text: string): string {
+  return `${sl}|${tl}|${text.trim().toLowerCase().replace(/\s+/g, " ")}`;
+}
+
+// Synchronous 0ms lookup against persistent cache (and optional offline phrasebook)
+export function getCachedTranslation(
+  text: string,
+  srcCode: LangCode,
+  tgtCode: LangCode,
+  includeOffline = true
+): TranslationResult | null {
+  const clean = text.trim();
+  if (!clean) return null;
+  if (srcCode === tgtCode) {
+    const rm = LANGS[srcCode]?.hasRoman ? generateLocalRomanization(clean, srcCode) : "";
+    return { text: clean, tRoman: rm, sRoman: rm, pinyin: rm, detectedLang: srcCode };
+  }
+  const sl = LANGS[srcCode]?.gtx || "auto";
+  const tl = LANGS[tgtCode]?.gtx || "vi";
+  const key = makeCacheKey(sl, tl, clean);
+  if (cache.has(key)) {
+    const hit = cache.get(key)!;
+    return {
+      ...hit,
+      tRoman: hit.tRoman || generateLocalRomanization(hit.text, tgtCode),
+      sRoman: hit.sRoman || generateLocalRomanization(clean, srcCode),
+      pinyin:
+        hit.pinyin ||
+        (LANGS[tgtCode]?.hasRoman
+          ? hit.tRoman || generateLocalRomanization(hit.text, tgtCode)
+          : LANGS[srcCode]?.hasRoman
+            ? hit.sRoman || generateLocalRomanization(clean, srcCode)
+            : "")
+    };
+  }
+  if (includeOffline) {
+    return offlineLookup(clean, srcCode, tgtCode);
+  }
+  return null;
 }
 
 interface RawTranslation {
@@ -437,66 +484,98 @@ interface RawTranslation {
   detectedLang: string;
 }
 
+function createTimedSignal(outer: AbortSignal | undefined, timeoutMs: number): {
+  signal: AbortSignal;
+  cleanup: () => void;
+} {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const onOuter = () => ctrl.abort();
+  if (outer) {
+    if (outer.aborted) ctrl.abort();
+    else outer.addEventListener("abort", onOuter, { once: true });
+  }
+  return {
+    signal: ctrl.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      if (outer) outer.removeEventListener("abort", onOuter);
+    }
+  };
+}
+
 export async function fetchGtx(
   text: string,
   sl: string,
   tl: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  timeoutMs = 5500
 ): Promise<RawTranslation> {
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&dt=rm&q=${encodeURIComponent(text)}`;
-  const res = await fetch(url, { method: "GET", signal });
-  if (!res.ok) throw new Error(`gtx ${res.status}`);
-  const data = await res.json();
-  let translated = "";
-  const tRms: string[] = [];
-  const sRms: string[] = [];
-  if (Array.isArray(data) && Array.isArray(data[0])) {
-    for (const seg of data[0]) {
-      if (!Array.isArray(seg)) continue;
-      if (typeof seg[0] === "string") {
-        translated += seg[0];
-      } else if (seg[0] === null && seg[1] === null) {
-        if (typeof seg[2] === "string" && seg[2].trim()) tRms.push(seg[2].trim());
-        if (typeof seg[3] === "string" && seg[3].trim()) sRms.push(seg[3].trim());
+  const timed = createTimedSignal(signal, timeoutMs);
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&dt=t&dt=rm&q=${encodeURIComponent(text)}`;
+    const res = await fetch(url, { method: "GET", signal: timed.signal });
+    if (!res.ok) throw new Error(`gtx ${res.status}`);
+    const data = await res.json();
+    let translated = "";
+    const tRms: string[] = [];
+    const sRms: string[] = [];
+    if (Array.isArray(data) && Array.isArray(data[0])) {
+      for (const seg of data[0]) {
+        if (!Array.isArray(seg)) continue;
+        if (typeof seg[0] === "string") {
+          translated += seg[0];
+        } else if (seg[0] === null && seg[1] === null) {
+          if (typeof seg[2] === "string" && seg[2].trim()) tRms.push(seg[2].trim());
+          if (typeof seg[3] === "string" && seg[3].trim()) sRms.push(seg[3].trim());
+        }
       }
     }
+    if (!translated.trim()) throw new Error("empty gtx");
+    return {
+      text: translated.trim(),
+      tRoman: tRms.join(" ").trim(),
+      sRoman: sRms.join(" ").trim(),
+      detectedLang: typeof data[2] === "string" ? data[2] : sl
+    };
+  } finally {
+    timed.cleanup();
   }
-  if (!translated.trim()) throw new Error("empty gtx");
-  return {
-    text: translated.trim(),
-    tRoman: tRms.join(" ").trim(),
-    sRoman: sRms.join(" ").trim(),
-    detectedLang: typeof data[2] === "string" ? data[2] : sl
-  };
 }
 
 export async function fetchClients5(
   text: string,
   sl: string,
   tl: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  timeoutMs = 5500
 ): Promise<RawTranslation> {
-  const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(text)}`;
-  const res = await fetch(url, { method: "GET", signal });
-  if (!res.ok) throw new Error(`clients5 ${res.status}`);
-  const data = await res.json();
-  let translated = "";
-  let detected = sl;
-  if (Array.isArray(data) && data.length > 0) {
-    if (typeof data[0] === "string") {
-      translated = data[0];
-    } else if (Array.isArray(data[0]) && typeof data[0][0] === "string") {
-      translated = data[0][0];
-      if (typeof data[0][1] === "string") detected = data[0][1];
+  const timed = createTimedSignal(signal, timeoutMs);
+  try {
+    const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(text)}`;
+    const res = await fetch(url, { method: "GET", signal: timed.signal });
+    if (!res.ok) throw new Error(`clients5 ${res.status}`);
+    const data = await res.json();
+    let translated = "";
+    let detected = sl;
+    if (Array.isArray(data) && data.length > 0) {
+      if (typeof data[0] === "string") {
+        translated = data[0];
+      } else if (Array.isArray(data[0]) && typeof data[0][0] === "string") {
+        translated = data[0][0];
+        if (typeof data[0][1] === "string") detected = data[0][1];
+      }
     }
+    if (!translated.trim()) throw new Error("empty clients5");
+    return {
+      text: translated.trim(),
+      tRoman: "",
+      sRoman: "",
+      detectedLang: detected
+    };
+  } finally {
+    timed.cleanup();
   }
-  if (!translated.trim()) throw new Error("empty clients5");
-  return {
-    text: translated.trim(),
-    tRoman: "",
-    sRoman: "",
-    detectedLang: detected
-  };
 }
 
 function pickReliableRoman(rawRoman: string | undefined, text: string, langCode: LangCode): string {
@@ -556,33 +635,44 @@ export async function translatePair(
   if (!clean) {
     return { text: "", tRoman: "", sRoman: "", pinyin: "", detectedLang: "" };
   }
+  if (srcCode === tgtCode) {
+    const rm = LANGS[srcCode]?.hasRoman ? generateLocalRomanization(clean, srcCode) : "";
+    return { text: clean, tRoman: rm, sRoman: rm, pinyin: rm, detectedLang: srcCode };
+  }
 
   const sl = LANGS[srcCode]?.gtx || "auto";
   const tl = LANGS[tgtCode]?.gtx || "vi";
-  const key = `${sl}|${tl}|${clean}`;
-  if (cache.has(key)) {
-    const hit = cache.get(key)!;
-    // Upgrade cached entry if romanization can be generated locally
-    const hydrated: TranslationResult = {
-      ...hit,
-      tRoman: hit.tRoman || generateLocalRomanization(hit.text, tgtCode),
-      sRoman: hit.sRoman || generateLocalRomanization(clean, srcCode),
-      pinyin:
-        hit.pinyin ||
-        (LANGS[tgtCode]?.hasRoman
-          ? hit.tRoman || generateLocalRomanization(hit.text, tgtCode)
-          : LANGS[srcCode]?.hasRoman
-            ? hit.sRoman || generateLocalRomanization(clean, srcCode)
-            : "")
+  const key = makeCacheKey(sl, tl, clean);
+
+  // Instant 0ms persistent cache hit (works both online & offline!)
+  const cached = getCachedTranslation(clean, srcCode, tgtCode, false);
+  if (cached) {
+    if (cache.has(key)) {
+      cache.delete(key);
+      cache.set(key, cached);
+    }
+    return cached;
+  }
+
+  // Instant 0ms offline fallback when browser reports no connection
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const offHit = offlineLookup(clean, srcCode, tgtCode);
+    if (offHit) return offHit;
+    const sRm = LANGS[srcCode]?.hasRoman ? generateLocalRomanization(clean, srcCode) : "";
+    return {
+      text: "",
+      tRoman: "",
+      sRoman: sRm,
+      pinyin: sRm,
+      detectedLang: srcCode,
+      offline: true
     };
-    cache.delete(key);
-    cache.set(key, hydrated);
-    return hydrated;
   }
 
   // Chinese (pinyin-pro) and Korean (local Hangul romanizer) compute 100% accurate phonetics locally at 0ms!
   // Only Japanese Kanji->Romaji benefits from waiting briefly for gtx dt=rm on final utterances.
   const needsRemoteRoman = !fastInterim && showPinyin && (srcCode === "ja" || tgtCode === "ja");
+  const reqTimeoutMs = fastInterim ? 3200 : 5500;
 
   try {
     const gtxCtrl = new AbortController();
@@ -597,8 +687,8 @@ export async function translatePair(
     }
 
     try {
-      const pGtx = fetchGtx(clean, sl, tl, gtxCtrl.signal);
-      const pC5 = fetchClients5(clean, sl, tl, c5Ctrl.signal);
+      const pGtx = fetchGtx(clean, sl, tl, gtxCtrl.signal, reqTimeoutMs);
+      const pC5 = fetchClients5(clean, sl, tl, c5Ctrl.signal, reqTimeoutMs);
 
       if (!needsRemoteRoman) {
         const winner = await Promise.any([pGtx, pC5]);
@@ -640,7 +730,7 @@ export async function translatePair(
 
         const timedGtx = await Promise.race([
           pGtx.then((r) => r).catch(() => null),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1800))
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1600))
         ]);
         if (signal && signal.aborted) {
           throw new DOMException("Aborted", "AbortError");
@@ -677,7 +767,17 @@ export async function translatePair(
     if (err instanceof DOMException && err.name === "AbortError") throw err;
   }
 
-  return offlineLookup(clean, srcCode, tgtCode);
+  const offHit = offlineLookup(clean, srcCode, tgtCode);
+  if (offHit) return offHit;
+  const sRm = LANGS[srcCode]?.hasRoman ? generateLocalRomanization(clean, srcCode) : "";
+  return {
+    text: "",
+    tRoman: "",
+    sRoman: sRm,
+    pinyin: sRm,
+    detectedLang: srcCode,
+    offline: true
+  };
 }
 
 // ========================================================================
