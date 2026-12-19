@@ -5,14 +5,14 @@ interface VercelReq extends IncomingMessage {
   body?: unknown;
 }
 
-const LANG_LABEL_MAP: Record<string, string> = {
-  vi: "Vietnamese (Tiếng Việt)",
-  en: "English",
-  "zh-Hans": "Mandarin Simplified Chinese (普通话)",
-  "zh-Hant": "Mandarin Traditional Chinese (國語)",
-  zh: "Mandarin Chinese",
-  ja: "Japanese (日本語)",
-  ko: "Korean (한국어)"
+const BCP47_LANG_MAP: Record<string, string> = {
+  vi: "vi-VN",
+  en: "en-US",
+  "zh-Hans": "zh-CN",
+  "zh-Hant": "zh-TW",
+  zh: "zh-CN",
+  ja: "ja-JP",
+  ko: "ko-KR"
 };
 
 const GOOGLE_TTS_LANG_MAP: Record<string, string> = {
@@ -44,8 +44,10 @@ function getAi(): GoogleGenAI | null {
   if (!key) return null;
   if (!cachedAi || cachedKey !== key) {
     cachedKey = key;
+    // Gemini 3.8 TTS speech generation features require v1beta
     cachedAi = new GoogleGenAI({
       apiKey: key,
+      apiVersion: "v1beta",
       httpOptions: {
         headers: {
           "User-Agent": "aistudio-build"
@@ -216,65 +218,88 @@ async function synthesizeGeminiTts(
   text: string,
   langCode: string,
   gender: "female" | "male"
-): Promise<{ audio: Buffer; mimeType: string; voiceName: string } | null> {
-  const modelName = "gemini-2.5-flash-preview-tts";
+): Promise<{ audio: Buffer; mimeType: string; voiceName: string; modelName: string } | null> {
+  const candidates = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
   const now = Date.now();
-  if ((modelCooldownUntil.get(modelName) || 0) > now) {
-    return null;
-  }
+  const available = candidates.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
+  if (available.length === 0) return null;
 
   const voiceName = gender === "male" ? "Charon" : "Aoede";
-  const langLabel = LANG_LABEL_MAP[langCode] || "Vietnamese";
-  const prompt = `Speak naturally, warmly, and clearly like a real native ${langLabel} speaker in everyday conversation: ${text}`;
+  const languageCode = BCP47_LANG_MAP[langCode] || "vi-VN";
 
-  try {
-    const response = await Promise.race([
-      ai.models.generateContent({
-        model: modelName,
-        contents: [{ parts: [{ text: prompt }] }],
-        config: {
-          responseModalities: [Modality.AUDIO],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName
+  for (const modelName of available) {
+    try {
+      const response = await Promise.race([
+        ai.models.generateContent({
+          model: modelName,
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text,
+                  speechMetadata: {
+                    style: "warm, natural, clear everyday conversational tone"
+                  }
+                }
+              ]
+            }
+          ],
+          config: {
+            responseModalities: [Modality.AUDIO],
+            speechConfig: {
+              languageCode,
+              voiceConfig: {
+                prebuiltVoiceConfig: {
+                  voiceName
+                }
               }
             }
           }
-        }
-      }),
-      new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("GEMINI_TTS_TIMEOUT")), 8500)
-      )
-    ]);
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("GEMINI_TTS_TIMEOUT")), 8500)
+        )
+      ]);
 
-    const parts = response.candidates?.[0]?.content?.parts || [];
-    for (const part of parts) {
-      const inline = part?.inlineData;
-      if (inline && typeof inline.data === "string" && inline.data.length > 100) {
-        const rawBuf = Buffer.from(inline.data, "base64");
-        const mime = (inline.mimeType || "audio/L16;codec=pcm;rate=24000").toLowerCase();
-        if (mime.includes("pcm") || mime.includes("l16") || mime === "audio/raw") {
-          const rateMatch = mime.match(/rate=(\d+)/i);
-          const rate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
-          const wav = pcm16ToWav(rawBuf, rate, 1);
-          return { audio: wav, mimeType: "audio/wav", voiceName };
+      const parts = response.candidates?.[0]?.content?.parts || [];
+      for (const part of parts) {
+        const inline = part?.inlineData;
+        if (inline && typeof inline.data === "string" && inline.data.length > 100) {
+          const rawBuf = Buffer.from(inline.data, "base64");
+          const mime = (inline.mimeType || "audio/wav").toLowerCase();
+          // Already a RIFF WAV file? Return directly; otherwise wrap raw PCM16 in WAV
+          const isRiffWav =
+            rawBuf.length > 44 && rawBuf.subarray(0, 4).toString("ascii") === "RIFF";
+          if (!isRiffWav && (mime.includes("pcm") || mime.includes("l16") || mime === "audio/raw")) {
+            const rateMatch = mime.match(/rate=(\d+)/i);
+            const rate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+            const wav = pcm16ToWav(rawBuf, rate, 1);
+            return { audio: wav, mimeType: "audio/wav", voiceName, modelName };
+          }
+          return {
+            audio: rawBuf,
+            mimeType: isRiffWav ? "audio/wav" : inline.mimeType || "audio/mpeg",
+            voiceName,
+            modelName
+          };
         }
-        return { audio: rawBuf, mimeType: inline.mimeType || "audio/mpeg", voiceName };
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const isQuota = /RESOURCE_EXHAUSTED|429/i.test(msg);
+      const isUnavailable = /NOT_FOUND|404|PERMISSION_DENIED|403|not supported|not available/i.test(msg);
+      if (isQuota) {
+        modelCooldownUntil.set(modelName, Date.now() + parseRetryDelayMs(msg));
+        continue;
+      }
+      if (isUnavailable) {
+        modelCooldownUntil.set(modelName, Date.now() + 10 * 60 * 1000);
+        continue;
       }
     }
-    return null;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const isQuota = /RESOURCE_EXHAUSTED|429/i.test(msg);
-    const isUnavailable = /NOT_FOUND|404|PERMISSION_DENIED|403|not supported|not available/i.test(msg);
-    if (isQuota) {
-      modelCooldownUntil.set(modelName, Date.now() + parseRetryDelayMs(msg));
-    } else if (isUnavailable) {
-      modelCooldownUntil.set(modelName, Date.now() + 10 * 60 * 1000);
-    }
-    return null;
   }
+  return null;
 }
 
 export default async function handler(req: VercelReq, res: ServerResponse) {
@@ -295,7 +320,7 @@ export default async function handler(req: VercelReq, res: ServerResponse) {
   const gender: "female" | "male" = body.gender === "male" ? "male" : "female";
   const mode: "ai" | "fast" = body.mode === "fast" ? "fast" : "ai";
 
-  // 1. Primary: Studio human-like Gemini 2.5 Flash Native Audio TTS
+  // 1. Primary: Studio human-like Gemini 3.8 Flash-Lite / Flash TTS (24kHz WAV)
   if (mode === "ai") {
     const ai = getAi();
     if (ai) {
@@ -305,6 +330,7 @@ export default async function handler(req: VercelReq, res: ServerResponse) {
         res.setHeader("Content-Length", String(gem.audio.length));
         res.setHeader("Cache-Control", "private, max-age=3600");
         res.setHeader("X-TTS-Provider", "gemini-tts");
+        res.setHeader("X-TTS-Model", gem.modelName);
         res.setHeader("X-TTS-Voice", gem.voiceName);
         res.statusCode = 200;
         res.end(gem.audio);
