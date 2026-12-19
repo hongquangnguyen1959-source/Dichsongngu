@@ -25,6 +25,8 @@ import {
 } from "./translatorEngine";
 import { OfflineIndicator, PWAInstallButton } from "./components/PWAInstallButton";
 
+const ChineseLessons = React.lazy(() => import("./components/ChineseLessons"));
+
 interface SpeechRecognitionAlt {
   transcript: string;
   confidence: number;
@@ -377,7 +379,7 @@ export default function App() {
   const savedVoiceMode = safeGetStorage("hc_voice_mode");
   const savedVoiceGender = safeGetStorage("hc_voice_gender");
 
-  const [screen, setScreen] = useState<"home" | "stream">("home");
+  const [screen, setScreen] = useState<"home" | "stream" | "lessons">("home");
   const [langA, setLangA] = useState<LangCode>(initialLangs.langA);
   const [langB, setLangB] = useState<LangCode>(initialLangs.langB);
   const [zhScript, setZhScript] = useState<"zh-Hans" | "zh-Hant">(
@@ -2684,8 +2686,37 @@ export default function App() {
     safeSetStorage("hc_lang_b", nextB);
   };
 
+  const openLessonsScreen = () => {
+    stopActiveTts();
+    stopMicrophoneInstance();
+    stateRef.current.micShouldRun = false;
+    stateRef.current.isPaused = false;
+    stateRef.current.screen = "lessons";
+    setMicShouldRun(false);
+    setIsPaused(false);
+    setMenuOpen(false);
+    setSettingsOpen(false);
+    setScreen("lessons");
+  };
+
+  const openTranslatorFromLessons = () => {
+    const nextA: LangCode = zhScript;
+    const nextB: LangCode = "vi";
+    stateRef.current.langA = nextA;
+    stateRef.current.langB = nextB;
+    stateRef.current.screen = "home";
+    setLangA(nextA);
+    setLangB(nextB);
+    setCloudActiveSide(computePreferredCloudSide("BOTH", nextA, nextB));
+    safeSetStorage("hc_lang_a", nextA);
+    safeSetStorage("hc_lang_b", nextB);
+    setScreen("home");
+    showToast("Đã chuyển sang Dịch Việt ⇄ Trung");
+  };
+
   const isStream = screen === "stream";
   const isHome = screen === "home";
+  const isLessons = screen === "lessons";
   const isDual = listenSide === "BOTH" && recEngine === "hybrid";
   const activeSingleSide = listenSide === "BOTH" ? cloudActiveSide : listenSide;
   const lastUtterance = utterances.length > 0 ? utterances[utterances.length - 1] : null;
@@ -2740,7 +2771,7 @@ export default function App() {
 
   return (
     <div className="viewport-wrap">
-      <div id="app-frame" className={`app-frame${largeFont ? " font-large" : ""}`}>
+      <div id="app-frame" className={`app-frame${largeFont ? " font-large" : ""}${isHome ? " is-home" : ""}${isLessons ? " is-wide is-lessons" : ""}`}>
         {/* TOP HEADER BAR */}
         <header className="top-nav">
           <div className="nav-left">
@@ -2766,12 +2797,37 @@ export default function App() {
                 <line x1="4" y1="17" x2="12" y2="17" />
               </svg>
             </button>
-            {!isStream && (
+            {isHome && (
               <h1 id="home-title" className="home-title">
                 Hai chiều
               </h1>
             )}
           </div>
+
+          {isLessons && (
+            <div className="mode-switch-pill" role="tablist" aria-label="Chuyển màn hình">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={false}
+                className="mode-switch-btn"
+                onClick={() => {
+                  stateRef.current.screen = "home";
+                  setScreen("home");
+                }}
+              >
+                Dịch
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={true}
+                className="mode-switch-btn is-active"
+              >
+                Bài giảng
+              </button>
+            </div>
+          )}
 
           {isStream && (
             <div
@@ -2822,7 +2878,30 @@ export default function App() {
           )}
 
           <div className="right-action-pill">
-            {!isStream && <PWAInstallButton variant="icon" onNotify={showToast} />}
+            {isHome && (
+              <button
+                id="btn-open-lessons-nav"
+                className="pill-icon-btn lessons-nav-icon-btn"
+                type="button"
+                title="Bài giảng tiếng Trung (HSK 1–6)"
+                aria-label="Mở bài giảng tiếng Trung"
+                onClick={openLessonsScreen}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                </svg>
+              </button>
+            )}
+            {isHome && <PWAInstallButton variant="icon" onNotify={showToast} />}
             {isStream && (
               <button
                 id="btn-clear-history"
@@ -2850,29 +2929,31 @@ export default function App() {
                 </svg>
               </button>
             )}
-            <button
-              id="btn-pinyin-sparkle"
-              className={`pill-icon-btn sparkle-btn${!showPinyin ? " is-off" : ""}`}
-              type="button"
-              title="Bật / Tắt phiên âm (Pinyin · Romaji · Hàn)"
-              aria-label="Bật tắt phiên âm"
-              onClick={handleTogglePinyin}
-            >
-              <svg
-                width="19"
-                height="19"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+            {!isLessons && (
+              <button
+                id="btn-pinyin-sparkle"
+                className={`pill-icon-btn sparkle-btn${!showPinyin ? " is-off" : ""}`}
+                type="button"
+                title="Bật / Tắt phiên âm (Pinyin · Romaji · Hàn)"
+                aria-label="Bật tắt phiên âm"
+                onClick={handleTogglePinyin}
               >
-                <path d="M11 3 9.2 8.2 4 10l5.2 1.8L11 17l1.8-5.2L18 10l-5.2-1.8L11 3Z" />
-                <path d="M18.5 16v4" />
-                <path d="M16.5 18h4" />
-              </svg>
-            </button>
+                <svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M11 3 9.2 8.2 4 10l5.2 1.8L11 17l1.8-5.2L18 10l-5.2-1.8L11 3Z" />
+                  <path d="M18.5 16v4" />
+                  <path d="M16.5 18h4" />
+                </svg>
+              </button>
+            )}
             <button
               id="btn-settings"
               className="pill-icon-btn"
@@ -2902,7 +2983,7 @@ export default function App() {
         </header>
 
         {/* FULL LANGUAGE SELECTOR ROW */}
-        {!isStream && (
+        {isHome && (
           <section
             id="lang-selector-row"
             className="lang-selector-row"
@@ -2916,8 +2997,8 @@ export default function App() {
                 value={langA}
                 onChange={(e) => handleSelectLangA(e.target.value as LangCode)}
               >
-                <option value="zh-Hans">Tiếng Trung (Giản thể)</option>
-                <option value="zh-Hant">Tiếng Trung (Phồn thể)</option>
+                <option value="zh-Hans">Trung (Giản thể)</option>
+                <option value="zh-Hant">Trung (Phồn thể)</option>
                 <option value="ja">Tiếng Nhật</option>
                 <option value="ko">Tiếng Hàn</option>
                 <option value="vi">Tiếng Việt</option>
@@ -2958,8 +3039,8 @@ export default function App() {
               >
                 <option value="vi">Tiếng Việt</option>
                 <option value="en">Tiếng Anh</option>
-                <option value="zh-Hans">Tiếng Trung (Giản thể)</option>
-                <option value="zh-Hant">Tiếng Trung (Phồn thể)</option>
+                <option value="zh-Hans">Trung (Giản thể)</option>
+                <option value="zh-Hant">Trung (Phồn thể)</option>
                 <option value="ja">Tiếng Nhật</option>
                 <option value="ko">Tiếng Hàn</option>
               </select>
@@ -3194,7 +3275,44 @@ export default function App() {
                 ✨ Mẫu Việt ⇄ Anh
               </button>
             </div>
+
+            <button
+              id="btn-home-lessons-card"
+              className="home-lessons-card"
+              type="button"
+              onClick={openLessonsScreen}
+            >
+              <span className="home-lessons-icon" aria-hidden="true">
+                📚
+              </span>
+              <span className="home-lessons-copy">
+                <strong>Bài giảng tiếng Trung</strong>
+                <span>150 khóa · 2.668 bài · HSK 1–6</span>
+              </span>
+              <span className="home-lessons-arrow" aria-hidden="true">
+                →
+              </span>
+            </button>
           </main>
+        )}
+
+        {/* SCREEN 3: CHINESE LESSONS LIBRARY & EMBEDDED PLAYER */}
+        {isLessons && (
+          <React.Suspense
+            fallback={
+              <main className="lessons-stage">
+                <div className="lessons-loading">
+                  <span className="lessons-spinner" aria-hidden="true" />
+                  <p>Đang mở kho bài giảng tiếng Trung...</p>
+                </div>
+              </main>
+            }
+          >
+            <ChineseLessons
+              onOpenTranslator={openTranslatorFromLessons}
+              onNotify={showToast}
+            />
+          </React.Suspense>
         )}
 
         {/* SCREEN 2: SPLIT-SCREEN LIVE 2-WAY INTERPRETER */}
@@ -3423,7 +3541,7 @@ export default function App() {
                   type="text"
                   value={quickInputValue}
                   onChange={(e) => handleQuickInputChange(e.target.value)}
-                  placeholder={`Gõ ${LANGS[langB].shortName} hoặc ${LANGS[langA].shortName} để dịch tức thì...`}
+                  placeholder={`Nhập ${LANGS[langB].shortName.replace(/^Tiếng\s+/i, "")} hoặc ${LANGS[langA].shortName.replace(/^Tiếng\s+/i, "")} để dịch...`}
                   autoComplete="off"
                 />
                 <button className="quick-send-btn" type="submit">
@@ -3585,6 +3703,15 @@ export default function App() {
               </div>
 
               <div className="menu-list">
+                <button
+                  id="btn-menu-lessons"
+                  className="menu-action-item menu-lessons-item"
+                  type="button"
+                  onClick={openLessonsScreen}
+                >
+                  <span>📚 Bài giảng tiếng Trung (HSK 1–6 &amp; Giao tiếp)</span>
+                  <span className="menu-install-badge">150 khóa</span>
+                </button>
                 <PWAInstallButton
                   variant="menu"
                   onNotify={showToast}

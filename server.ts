@@ -17,7 +17,7 @@ import ttsHandler from "./api/tts.ts";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 const LANG_LABEL_MAP: Record<string, string> = {
   vi: "Vietnamese (Tiếng Việt)",
@@ -318,22 +318,32 @@ async function startServer() {
     let lastErr: unknown = null;
     for (const modelName of available) {
       try {
-        const response = await ai.models.generateContent({
-          model: modelName,
-          contents: {
-            parts: [
-              {
-                inlineData: {
-                  mimeType,
-                  data: body.audioBase64
-                }
-              },
-              { text: prompt }
-            ]
-          }
-        });
+        const response = await Promise.race([
+          ai.models.generateContent({
+            model: modelName,
+            contents: {
+              parts: [
+                {
+                  inlineData: {
+                    mimeType,
+                    data: body.audioBase64
+                  }
+                },
+                { text: prompt }
+              ]
+            }
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("TRANSCRIBE_TIMEOUT")), 12000)
+          )
+        ]);
 
-        const rawText = (response.text ?? "").trim();
+        let rawText = "";
+        try {
+          rawText = (response.text ?? "").trim();
+        } catch {
+          rawText = "";
+        }
         const text = cleanTranscript(rawText);
         res.json({
           text,
@@ -380,7 +390,7 @@ async function startServer() {
       server: {
         middlewareMode: true,
         ws: { server: httpServer },
-        hmr: process.env.DISABLE_HMR === "true" ? false : { server: httpServer }
+        hmr: process.env.DISABLE_HMR === "true" ? false : true
       },
       appType: "spa"
     });
@@ -388,7 +398,7 @@ async function startServer() {
   } else {
     const distDir = path.resolve(__dirname, "dist");
     app.use(express.static(distDir));
-    app.get("/{*splat}", (_req, res) => {
+    app.get("*", (_req, res) => {
       res.sendFile(path.join(distDir, "index.html"));
     });
   }

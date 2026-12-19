@@ -167,22 +167,32 @@ export default async function handler(req: VercelReq, res: ServerResponse) {
   let lastErr: unknown = null;
   for (const modelName of available) {
     try {
-      const response = await ai.models.generateContent({
-        model: modelName,
-        contents: {
-          parts: [
-            {
-              inlineData: {
-                mimeType,
-                data: body.audioBase64
-              }
-            },
-            { text: prompt }
-          ]
-        }
-      });
+      const response = await Promise.race([
+        ai.models.generateContent({
+          model: modelName,
+          contents: {
+            parts: [
+              {
+                inlineData: {
+                  mimeType,
+                  data: body.audioBase64
+                }
+              },
+              { text: prompt }
+            ]
+          }
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error("TRANSCRIBE_TIMEOUT")), 12000)
+        )
+      ]);
 
-      const rawText = (response.text ?? "").trim();
+      let rawText = "";
+      try {
+        rawText = (response.text ?? "").trim();
+      } catch {
+        rawText = "";
+      }
       const text = cleanTranscript(rawText);
       sendJson(res, 200, {
         text,
